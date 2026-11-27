@@ -108,23 +108,9 @@
   </footer>
   <a class="whats-flutuante link-whats" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">💬 <span>Fale conosco</span></a>
 
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
-  <script>
-    const pct = CONFIG.comissaoPercentual;
-    const total = 1000;
-    document.getElementById("nComissao").textContent = pct + "%";
-    document.getElementById("nDias").textContent = CONFIG.diasValidadeIndicacao;
-    document.querySelectorAll(".txtComissao").forEach(e => e.textContent = pct + "%");
-    document.querySelectorAll(".txtDias").forEach(e => e.textContent = CONFIG.diasValidadeIndicacao);
-    document.getElementById("exTotal").textContent = brl(total);
-    document.getElementById("exComissao").textContent = brl(Store.calcularComissao(total));
-    document.getElementById("ano").textContent = new Date().getFullYear();
-    document.querySelectorAll(".link-whats").forEach(a => {
-      a.href = "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent("Olá! Vim pelo site da Cata Ofertas.");
-    });
-    const cli = Store.clienteAtual();
-    if (cli) document.getElementById("linkEntrar").textContent = "👤 " + cli.nome.split(" ")[0];
-  </script>
+  <script src="api.js"></script>
+  <script src="parcerias.js"></script>
 </body>
 </html>

@@ -1,317 +1,227 @@
-const path = require("path");
-const express = require("express");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const { query, iniciarBanco } = require("./db");
-
-const app = express();
-app.use(express.json({ limit: "100kb" }));
-
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET.length < 16) {
-  console.error("Defina JWT_SECRET (uma frase longa e aleatoria, minimo 16 caracteres).");
+// Servidor da Cata Ofertas: entrega o site (pasta public/) e a API (/api/...).
+// Não usa nenhum pacote externo: só o que já vem no Node.js 22.13 ou mais novo.
+const [maior, menor] = process.versions.node.split(".").map(Number);
+if (maior < 22 || (maior === 22 && menor < 13)) {
+  console.error(`\nEste projeto precisa do Node.js 22.13 ou mais novo. Você está com a versão ${process.versions.node}.\nBaixe a versão LTS em https://nodejs.org e tente de novo.\n`);
   process.exit(1);
 }
-const COMISSAO_PERCENTUAL = Number(process.env.COMISSAO_PERCENTUAL || 5);
-const STATUS_VENDA = ["recebido", "fotografando", "anunciado", "negociando", "vendido", "cancelado"];
-const STATUS_INTERESSE = ["novo", "negociando", "vendido", "cancelado"];
-const APROVACOES = ["pendente", "aprovado", "rejeitado"];
 
-// ---------- utilidades ----------
-const soDigitos = s => String(s || "").replace(/\D/g, "");
-const texto = (s, max = 500) => String(s ?? "").trim().slice(0, max);
-const numero = v => {
-  const n = typeof v === "number" ? v : parseFloat(String(v || "").replace(/\./g, "").replace(",", "."));
-  return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100;
-};
-const calcComissao = valor => Math.round(valor * COMISSAO_PERCENTUAL) / 100;
-const wrap = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ erro: "Erro interno. Tente novamente." }); });
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { abrir, RAIZ, PASTA_UPLOADS } = require("./db");
+const auth = require("./auth");
+const { rotas } = require("./rotas");
+const { ErroHttp, enviarJson, MIME_ESTATICO } = require("./util");
 
-function assinar(u) {
-  return jwt.sign({ id: u.id, papel: u.papel }, JWT_SECRET, { expiresIn: "7d" });
+// ---------- Configuração (config.json) ----------
+const PADRAO = { nomeLoja: "Cata Ofertas", whatsapp: "5511999999999", comissaoPercentual: 5, diasValidadeIndicacao: 30, porta: 3000, host: "127.0.0.1", maxFotosPorPedido: 8, cookieSeguro: false };
+function carregarConfig() {
+  let lido = {};
+  try { lido = JSON.parse(fs.readFileSync(path.join(RAIZ, "config.json"), "utf8")); }
+  catch (e) { console.warn("Aviso: não consegui ler o config.json, usando valores padrão.", e.message); }
+  const cfg = { ...PADRAO, ...lido };
+  cfg.porta = Number(process.env.PORT || cfg.porta);
+  cfg.host = process.env.HOST || (process.env.PORT ? "0.0.0.0" : cfg.host); // hospedagens definem PORT
+  if (process.env.COOKIE_SEGURO) cfg.cookieSeguro = process.env.COOKIE_SEGURO === "1";
+  cfg.confiarProxy = process.env.TRUST_PROXY === "1" || cfg.confiarProxy === true; // atrás de HTTPS/proxy: usa o IP real
+  cfg.comissaoPercentual = Math.max(0, Math.min(100, Number(cfg.comissaoPercentual) || 0));
+  cfg.maxFotosPorPedido = Math.max(1, Math.min(20, Number(cfg.maxFotosPorPedido) || 8));
+  cfg.whatsapp = String(cfg.whatsapp).replace(/\D/g, "");
+  return cfg;
 }
-function auth(papeis) {
-  return (req, res, next) => {
-    const h = req.headers.authorization || "";
-    const token = h.startsWith("Bearer ") ? h.slice(7) : null;
-    if (!token) return res.status(401).json({ erro: "Faca login." });
-    try {
-      const d = jwt.verify(token, JWT_SECRET);
-      if (papeis && !papeis.includes(d.papel)) return res.status(403).json({ erro: "Sem permissao." });
-      req.user = d;
-      next();
-    } catch { res.status(401).json({ erro: "Sessao expirada. Entre novamente." }); }
+const cfg = carregarConfig();
+const db = abrir();
+const PUBLICO = path.join(RAIZ, "public");
+
+// ---------- Senha do admin (guardada só como hash) ----------
+function iniciarSenhaAdmin() {
+  if (db.prepare("SELECT 1 FROM config WHERE chave = 'admin_hash'").get()) return null;
+  const alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const gerada = false;
+  const senha = process.env.ADMIN_SENHA || "admin123"; // padrão: usuário victor / senha admin123 (troque com ADMIN_SENHA)
+  db.prepare("INSERT INTO config (chave, valor) VALUES ('admin_hash', ?)").run(auth.gerarHash(senha));
+  return { senha, gerada };
+}
+
+// ---------- Cabeçalhos de segurança ----------
+const CSP = [
+  "default-src 'self'", "img-src 'self' data: blob:", "media-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com",
+  "script-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"
+].join("; ");
+
+function cabecalhosSeguranca(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("Content-Security-Policy", CSP);
+  if (cfg.cookieSeguro) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+}
+
+// ---------- Arquivos estáticos ----------
+function servirArquivo(req, res, arquivoAbs, { cache }) {
+  let st;
+  try { st = fs.statSync(arquivoAbs); } catch { return false; }
+  if (!st.isFile()) return false;
+  const tipo = MIME_ESTATICO[path.extname(arquivoAbs).toLowerCase()];
+  if (!tipo) return false;
+  const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
+  const cab = { "Content-Type": tipo, "ETag": etag, "Last-Modified": st.mtime.toUTCString(), "Cache-Control": cache, "Accept-Ranges": "bytes" };
+  if (req.headers["if-none-match"] === etag) { res.writeHead(304, cab); res.end(); return true; }
+
+  let inicio = 0, fim = st.size - 1, status = 200;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+  if (range && st.size > 0) {
+    if (range[1] === "" && range[2] !== "") { inicio = Math.max(0, st.size - Number(range[2])); }
+    else { inicio = Number(range[1] || 0); if (range[2] !== "") fim = Math.min(Number(range[2]), st.size - 1); }
+    if (!(inicio <= fim) || inicio >= st.size) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); res.end(); return true; }
+    status = 206;
+    cab["Content-Range"] = `bytes ${inicio}-${fim}/${st.size}`;
+  }
+  cab["Content-Length"] = st.size === 0 ? 0 : fim - inicio + 1;
+  res.writeHead(status, cab);
+  if (req.method === "HEAD" || st.size === 0) { res.end(); return true; }
+  const fluxo = fs.createReadStream(arquivoAbs, { start: inicio, end: fim });
+  fluxo.on("error", () => res.destroy());
+  res.on("close", () => fluxo.destroy());
+  fluxo.pipe(res);
+  return true;
+}
+
+function servirEstatico(req, res, pathname) {
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return enviarJson(res, 400, { erro: "Endereço inválido." }); }
+  if (rel.includes("\0")) return enviarJson(res, 400, { erro: "Endereço inválido." });
+  if (rel.endsWith("/")) rel += "index.html";
+  const abs = path.resolve(PUBLICO, "." + path.posix.normalize("/" + rel));
+  const dentro = abs === PUBLICO || abs.startsWith(PUBLICO + path.sep);
+  const oculto = rel.split("/").some(p => p.startsWith("."));
+  if (!dentro || oculto) return paginaNaoEncontrada(res);
+  const midia = /\.(png|jpe?g|webp|gif|ico|mp4|webm|woff2)$/i.test(abs);
+  if (!servirArquivo(req, res, abs, { cache: midia ? "public, max-age=86400" : "no-cache" })) paginaNaoEncontrada(res);
+}
+
+function paginaNaoEncontrada(res) {
+  const corpo = "<!doctype html><meta charset=utf-8><title>Não encontrado</title><body style=\"font-family:sans-serif;background:#0a0a0b;color:#fff;padding:40px\"><h1>Página não encontrada</h1><p><a style=\"color:#ff3131\" href=\"/\">Voltar ao início</a></p>";
+  res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(corpo) });
+  res.end(corpo);
+}
+
+// ---------- Contexto de cada requisição ----------
+const RESPONDIDO = Symbol("respondido");
+function criarContexto(req, res, url) {
+  const memo = {};
+  const ctx = {
+    req, res, db, cfg, url, params: {}, RESPONDIDO,
+    ip: (cfg.confiarProxy && String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()) || req.socket.remoteAddress || "?",
+    seguro: !!cfg.cookieSeguro,
+    cliente() {
+      if (!("c" in memo)) { const s = auth.obterSessao(db, req, "cliente"); memo.c = s ? db.prepare("SELECT * FROM clientes WHERE id = ?").get(s.refId) || null : null; }
+      return memo.c;
+    },
+    parceira() {
+      if (!("p" in memo)) { const s = auth.obterSessao(db, req, "parceira"); memo.p = s ? db.prepare("SELECT * FROM parceiras WHERE id = ?").get(s.refId) || null : null; }
+      return memo.p;
+    },
+    admin() {
+      if (!("a" in memo)) memo.a = !!auth.obterSessao(db, req, "admin");
+      return memo.a;
+    }
   };
-}
-function authOpcional(req, _res, next) {
-  const h = req.headers.authorization || "";
-  if (h.startsWith("Bearer ")) { try { req.user = jwt.verify(h.slice(7), JWT_SECRET); } catch {} }
-  next();
+  return ctx;
 }
 
-// limite simples de tentativas de login (por IP)
-const tentativas = new Map();
-function limitarLogin(req, res, next) {
-  const ip = req.ip, agora = Date.now();
-  const lista = (tentativas.get(ip) || []).filter(t => agora - t < 15 * 60 * 1000);
-  if (lista.length >= 20) return res.status(429).json({ erro: "Muitas tentativas. Aguarde 15 minutos." });
-  lista.push(agora); tentativas.set(ip, lista);
-  next();
+// Proteção contra CSRF: pedidos que alteram dados só valem se vierem do próprio site.
+function origemPermitida(req) {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return true;
+  const origem = req.headers.origin;
+  if (!origem) return true; // ferramentas fora do navegador (curl etc.); navegadores sempre enviam Origin em POST
+  try { return new URL(origem).host === req.headers.host; } catch { return false; }
 }
 
-const fmtVenda = r => ({
-  id: r.id, nome: r.nome, whatsapp: r.whatsapp, cidade: r.cidade, produto: r.produto,
-  categoria: r.categoria, estado: r.estado, valor: Number(r.valor), descricao: r.descricao,
-  parceira: r.parceira, comissao: Number(r.comissao), comissaoPaga: r.comissao_paga,
-  aprovacao: r.aprovacao, status: r.status, criadoEm: r.criado_em
-});
-const fmtInteresse = r => ({
-  id: r.id, nome: r.nome, whatsapp: r.whatsapp, produtoId: r.produto_id, produto: r.produto,
-  valor: Number(r.valor), obs: r.obs, parceira: r.parceira, comissao: Number(r.comissao),
-  comissaoPaga: r.comissao_paga, status: r.status, criadoEm: r.criado_em
-});
-
-// ---------- configuracao publica ----------
-app.get("/api/config", (_req, res) => res.json({ comissaoPercentual: COMISSAO_PERCENTUAL }));
-
-// ---------- clientes ----------
-app.post("/api/cadastro", limitarLogin, wrap(async (req, res) => {
-  const nome = texto(req.body.nome, 120);
-  const whatsapp = soDigitos(req.body.whatsapp);
-  const senha = String(req.body.senha || "");
-  if (!nome) return res.status(400).json({ erro: "Informe seu nome." });
-  if (whatsapp.length < 10) return res.status(400).json({ erro: "Informe um WhatsApp valido, com DDD." });
-  if (senha.length < 4) return res.status(400).json({ erro: "A senha precisa ter pelo menos 4 caracteres." });
-  const existe = await query("SELECT 1 FROM usuarios WHERE whatsapp=$1", [whatsapp]);
-  if (existe.rowCount) return res.status(409).json({ erro: "Ja existe uma conta com esse WhatsApp." });
-  const hash = await bcrypt.hash(senha, 10);
-  const r = await query("INSERT INTO usuarios (nome, whatsapp, senha_hash) VALUES ($1,$2,$3) RETURNING id, nome, whatsapp, papel", [nome, whatsapp, hash]);
-  const u = r.rows[0];
-  res.json({ token: assinar(u), usuario: { nome: u.nome, whatsapp: u.whatsapp, papel: u.papel } });
-}));
-
-app.post("/api/login", limitarLogin, wrap(async (req, res) => {
-  const whatsapp = soDigitos(req.body.whatsapp);
-  const senha = String(req.body.senha || "");
-  const r = await query("SELECT * FROM usuarios WHERE whatsapp=$1 AND papel='cliente'", [whatsapp]);
-  const u = r.rows[0];
-  if (!u || !(await bcrypt.compare(senha, u.senha_hash))) return res.status(401).json({ erro: "WhatsApp ou senha incorretos." });
-  res.json({ token: assinar(u), usuario: { nome: u.nome, whatsapp: u.whatsapp, papel: u.papel } });
-}));
-
-app.get("/api/eu", auth(["cliente", "admin"]), wrap(async (req, res) => {
-  const r = await query("SELECT nome, whatsapp, papel FROM usuarios WHERE id=$1", [req.user.id]);
-  if (!r.rowCount) return res.status(401).json({ erro: "Conta nao encontrada." });
-  res.json({ usuario: r.rows[0] });
-}));
-
-app.get("/api/minhas-vendas", auth(["cliente"]), wrap(async (req, res) => {
-  const u = (await query("SELECT whatsapp FROM usuarios WHERE id=$1", [req.user.id])).rows[0];
-  const r = await query("SELECT * FROM solicitacoes WHERE usuario_id=$1 OR whatsapp=$2 ORDER BY criado_em DESC", [req.user.id, u.whatsapp]);
-  res.json(r.rows.map(fmtVenda));
-}));
-app.get("/api/meus-interesses", auth(["cliente"]), wrap(async (req, res) => {
-  const u = (await query("SELECT whatsapp FROM usuarios WHERE id=$1", [req.user.id])).rows[0];
-  const r = await query("SELECT * FROM interesses WHERE usuario_id=$1 OR whatsapp=$2 ORDER BY criado_em DESC", [req.user.id, u.whatsapp]);
-  res.json(r.rows.map(fmtInteresse));
-}));
-
-// ---------- parceiras ----------
-app.post("/api/parceiras", wrap(async (req, res) => {
-  const nome = texto(req.body.nome, 120), whatsapp = texto(req.body.whatsapp, 30);
-  const cidade = texto(req.body.cidade, 80), pix = texto(req.body.pix, 120);
-  if (!nome || !whatsapp || !cidade || !pix) return res.status(400).json({ erro: "Preencha todos os campos." });
-  const base = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 5) || "PARC";
-  let codigo;
-  for (let i = 0; i < 30; i++) {
-    codigo = base + Math.floor(100 + Math.random() * 900);
-    const e = await query("SELECT 1 FROM parceiras WHERE codigo=$1", [codigo]);
-    if (!e.rowCount) break;
+async function tratarApi(req, res, url) {
+  const ctx = criarContexto(req, res, url);
+  let achouCaminho = false;
+  try {
+    if (!origemPermitida(req)) throw new ErroHttp(403, "Origem não permitida.");
+    for (const r of rotas) {
+      const m = r.re.exec(url.pathname);
+      if (!m) continue;
+      achouCaminho = true;
+      if (r.metodo !== req.method) continue;
+      r.nomes.forEach((n, i) => { ctx.params[n] = decodeURIComponent(m[i + 1]); });
+      const resultado = await r.handler(ctx);
+      if (resultado !== RESPONDIDO && !res.headersSent) enviarJson(res, 200, resultado);
+      return;
+    }
+    throw new ErroHttp(achouCaminho ? 405 : 404, achouCaminho ? "Método não permitido." : "Não encontrado.");
+  } catch (e) {
+    if (res.headersSent) { res.destroy(); return; }
+    if (e instanceof ErroHttp) return enviarJson(res, e.status, { erro: e.message });
+    console.error("Erro interno em", req.method, url.pathname, "\n", e);
+    enviarJson(res, 500, { erro: "Erro interno do servidor. Tente novamente." });
   }
-  const r = await query("INSERT INTO parceiras (codigo,nome,whatsapp,cidade,pix) VALUES ($1,$2,$3,$4,$5) RETURNING *", [codigo, nome, whatsapp, cidade, pix]);
-  res.json({ codigo: r.rows[0].codigo, nome: r.rows[0].nome });
-}));
-
-app.get("/api/parceiras/:codigo", wrap(async (req, res) => {
-  const codigo = texto(req.params.codigo, 30).toUpperCase();
-  const r = await query("SELECT codigo, nome FROM parceiras WHERE codigo=$1", [codigo]);
-  if (!r.rowCount) return res.status(404).json({ erro: "Codigo nao encontrado." });
-  res.json(r.rows[0]);
-}));
-
-// painel da parceira: o codigo funciona como identificacao (igual ao site original)
-app.get("/api/parceiras/:codigo/comissoes", wrap(async (req, res) => {
-  const codigo = texto(req.params.codigo, 30).toUpperCase();
-  const p = await query("SELECT codigo, nome FROM parceiras WHERE codigo=$1", [codigo]);
-  if (!p.rowCount) return res.status(404).json({ erro: "Codigo nao encontrado." });
-  const v = await query("SELECT * FROM solicitacoes WHERE parceira=$1", [codigo]);
-  const i = await query("SELECT * FROM interesses WHERE parceira=$1", [codigo]);
-  const itens = [
-    ...v.rows.map(fmtVenda).map(x => ({ ...x, tipo: "Venda indicada" })),
-    ...i.rows.map(fmtInteresse).map(x => ({ ...x, tipo: "Compra indicada" }))
-  ].sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
-  const pendente = itens.filter(x => x.status === "vendido" && !x.comissaoPaga).reduce((s, x) => s + x.comissao, 0);
-  const paga = itens.filter(x => x.comissaoPaga).reduce((s, x) => s + x.comissao, 0);
-  res.json({ parceira: p.rows[0], itens, pendente, paga });
-}));
-
-// ---------- pedidos de venda e interesses (qualquer visitante pode enviar) ----------
-async function validarParceira(codigoBruto) {
-  const codigo = texto(codigoBruto, 30).toUpperCase();
-  if (!codigo) return { codigo: null };
-  const r = await query("SELECT codigo FROM parceiras WHERE codigo=$1", [codigo]);
-  return r.rowCount ? { codigo } : { erro: "Codigo de parceira nao encontrado. Confira ou deixe em branco." };
 }
 
-app.post("/api/solicitacoes", authOpcional, wrap(async (req, res) => {
-  const b = req.body;
-  const nome = texto(b.nome, 120), produto = texto(b.produto, 200);
-  if (!nome || !produto) return res.status(400).json({ erro: "Preencha nome e produto." });
-  if (soDigitos(b.whatsapp).length < 10) return res.status(400).json({ erro: "Informe um WhatsApp valido, com DDD." });
-  const p = await validarParceira(b.parceira);
-  if (p.erro) return res.status(400).json({ erro: p.erro });
-  const valor = numero(b.valor);
-  const n = (await query("SELECT nextval('seq_venda') AS n")).rows[0].n;
-  const id = "V" + String(n).padStart(4, "0");
-  const r = await query(
-    `INSERT INTO solicitacoes (id, usuario_id, nome, whatsapp, cidade, produto, categoria, estado, valor, descricao, parceira, comissao)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [id, req.user && req.user.papel === "cliente" ? req.user.id : null, nome, texto(b.whatsapp, 30), texto(b.cidade, 80), produto,
-     texto(b.categoria, 80), texto(b.estado, 40), valor, texto(b.descricao, 1500), p.codigo, p.codigo ? calcComissao(valor) : 0]);
-  res.json(fmtVenda(r.rows[0]));
-}));
+const servidor = http.createServer((req, res) => {
+  cabecalhosSeguranca(res);
+  let url;
+  try { url = new URL(req.url, "http://localhost"); } catch { return enviarJson(res, 400, { erro: "Endereço inválido." }); }
 
-app.post("/api/interesses", authOpcional, wrap(async (req, res) => {
-  const b = req.body;
-  const nome = texto(b.nome, 120), produto = texto(b.produto, 200);
-  if (!nome || !produto) return res.status(400).json({ erro: "Informe seu nome." });
-  if (soDigitos(b.whatsapp).length < 10) return res.status(400).json({ erro: "Informe um WhatsApp valido, com DDD." });
-  const p = await validarParceira(b.parceira);
-  if (p.erro) return res.status(400).json({ erro: p.erro });
-  const valor = numero(b.valor);
-  const n = (await query("SELECT nextval('seq_interesse') AS n")).rows[0].n;
-  const id = "I" + String(n).padStart(4, "0");
-  const r = await query(
-    `INSERT INTO interesses (id, usuario_id, nome, whatsapp, produto_id, produto, valor, obs, parceira, comissao)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [id, req.user && req.user.papel === "cliente" ? req.user.id : null, nome, texto(b.whatsapp, 30),
-     Number.isInteger(b.produtoId) ? b.produtoId : null, produto, valor, texto(b.obs, 800), p.codigo, p.codigo ? calcComissao(valor) : 0]);
-  res.json(fmtInteresse(r.rows[0]));
-}));
-
-// ---------- catalogo publico: so aparece o que o admin aprovou ----------
-app.get("/api/catalogo", wrap(async (_req, res) => {
-  const r = await query("SELECT * FROM solicitacoes WHERE aprovacao='aprovado' AND status <> 'cancelado' ORDER BY criado_em DESC");
-  res.json(r.rows.map(x => ({
-    id: x.id, nome: x.produto, categoria: x.categoria, estado: x.estado, preco: Number(x.valor),
-    descricao: x.descricao, foto: x.foto, status: x.status === "vendido" ? "vendido" : x.status === "negociando" ? "reservado" : "disponivel"
-  })));
-}));
-
-// ---------- admin ----------
-app.post("/api/admin/login", limitarLogin, wrap(async (req, res) => {
-  const usuario = texto(req.body.usuario, 60).toLowerCase();
-  const senha = String(req.body.senha || "");
-  const r = await query("SELECT * FROM usuarios WHERE papel='admin' AND lower(nome)=$1", [usuario]);
-  const u = r.rows[0];
-  if (!u || !(await bcrypt.compare(senha, u.senha_hash))) return res.status(401).json({ erro: "Usuario ou senha incorretos." });
-  res.json({ token: assinar(u), usuario: { nome: u.nome, papel: u.papel } });
-}));
-
-const soAdmin = auth(["admin"]);
-
-app.get("/api/admin/dados", soAdmin, wrap(async (_req, res) => {
-  const v = await query("SELECT * FROM solicitacoes ORDER BY criado_em DESC");
-  const i = await query("SELECT * FROM interesses ORDER BY criado_em DESC");
-  const p = await query("SELECT * FROM parceiras ORDER BY criado_em ASC");
-  const vendas = v.rows.map(fmtVenda), interesses = i.rows.map(fmtInteresse);
-  const parceiras = p.rows.map(x => {
-    const itens = [...vendas, ...interesses].filter(y => y.parceira === x.codigo);
-    const pendente = itens.filter(y => y.status === "vendido" && !y.comissaoPaga).reduce((s, y) => s + y.comissao, 0);
-    return { codigo: x.codigo, nome: x.nome, whatsapp: x.whatsapp, cidade: x.cidade, pix: x.pix, pendente };
-  });
-  res.json({ vendas, interesses, parceiras });
-}));
-
-function tabelaDoId(id) {
-  if (/^V\d+$/.test(id)) return "solicitacoes";
-  if (/^I\d+$/.test(id)) return "interesses";
-  return null;
-}
-
-app.patch("/api/admin/registro/:id", soAdmin, wrap(async (req, res) => {
-  const id = req.params.id, tabela = tabelaDoId(id);
-  if (!tabela) return res.status(400).json({ erro: "Protocolo invalido." });
-  const atual = (await query(`SELECT * FROM ${tabela} WHERE id=$1`, [id])).rows[0];
-  if (!atual) return res.status(404).json({ erro: "Registro nao encontrado." });
-  const b = req.body;
-  let { status, comissao_paga: paga, valor, comissao } = atual;
-
-  if (b.status !== undefined) {
-    const validos = tabela === "solicitacoes" ? STATUS_VENDA : STATUS_INTERESSE;
-    if (!validos.includes(b.status)) return res.status(400).json({ erro: "Status invalido." });
-    status = b.status;
-    if (status !== "vendido") paga = false;
-  }
-  if (b.valor !== undefined) {
-    valor = numero(b.valor);
-    comissao = atual.parceira ? calcComissao(valor) : 0;
-  }
-  if (b.comissaoPaga !== undefined) paga = !!b.comissaoPaga;
-
-  let aprovacao = atual.aprovacao;
-  if (tabela === "solicitacoes" && b.aprovacao !== undefined) {
-    if (!APROVACOES.includes(b.aprovacao)) return res.status(400).json({ erro: "Aprovacao invalida." });
-    aprovacao = b.aprovacao;
+  if (url.pathname === "/config.js" && (req.method === "GET" || req.method === "HEAD")) {
+    const publico = { nomeLoja: cfg.nomeLoja, whatsapp: cfg.whatsapp, comissaoPercentual: cfg.comissaoPercentual, diasValidadeIndicacao: cfg.diasValidadeIndicacao, maxFotosPorPedido: cfg.maxFotosPorPedido };
+    const js = `const CONFIG = ${JSON.stringify(publico)};\n`;
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(js) });
+    return res.end(req.method === "HEAD" ? undefined : js);
   }
 
-  const r = tabela === "solicitacoes"
-    ? await query("UPDATE solicitacoes SET status=$2, comissao_paga=$3, valor=$4, comissao=$5, aprovacao=$6 WHERE id=$1 RETURNING *", [id, status, paga, valor, comissao, aprovacao])
-    : await query("UPDATE interesses SET status=$2, comissao_paga=$3, valor=$4, comissao=$5 WHERE id=$1 RETURNING *", [id, status, paga, valor, comissao]);
-  res.json(tabela === "solicitacoes" ? fmtVenda(r.rows[0]) : fmtInteresse(r.rows[0]));
-}));
-
-// ---------- site (arquivos estaticos) ----------
-app.use(express.static(path.join(__dirname, "..", "public"), { extensions: ["html"] }));
-app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota nao encontrada." }));
-
-// ---------- iniciar ----------
-async function criarAdmin() {
-  const nome = texto(process.env.ADMIN_USUARIO || "victor", 60);
-  const senha = process.env.ADMIN_SENHA;
-  if (!senha || senha.length < 8) {
-    console.warn("ADMIN_SENHA nao definida (ou com menos de 8 caracteres): o admin nao sera criado/atualizado.");
+  const midia = /^\/media\/produtos\/([a-f0-9]{32}\.(?:jpg|png|webp))$/.exec(url.pathname);
+  if (midia && (req.method === "GET" || req.method === "HEAD")) {
+    if (!servirArquivo(req, res, path.join(PASTA_UPLOADS, "produtos", midia[1]), { cache: "public, max-age=86400" })) paginaNaoEncontrada(res);
     return;
   }
-  const hash = await bcrypt.hash(senha, 10);
-  const existe = await query("SELECT id FROM usuarios WHERE papel='admin' AND lower(nome)=$1", [nome.toLowerCase()]);
-  if (existe.rowCount) {
-    await query("UPDATE usuarios SET senha_hash=$2 WHERE id=$1", [existe.rows[0].id, hash]);
-  } else {
-    await query("INSERT INTO usuarios (nome, whatsapp, senha_hash, papel) VALUES ($1,$2,$3,'admin')", [nome, "admin-" + nome.toLowerCase(), hash]);
-  }
-  console.log(`Admin "${nome}" pronto.`);
-}
 
-// Na primeira vez (banco vazio) carrega os produtos de exemplo ja aprovados, para a vitrine nao ficar vazia.
-async function carregarProdutosIniciais() {
-  const total = (await query("SELECT count(*)::int AS n FROM solicitacoes")).rows[0].n;
-  if (total > 0) return;
-  const lista = require("./produtos-iniciais.json");
-  for (const p of lista) {
-    const n = (await query("SELECT nextval('seq_venda') AS n")).rows[0].n;
-    await query(
-      `INSERT INTO solicitacoes (id, nome, whatsapp, cidade, produto, categoria, estado, valor, descricao, foto, aprovacao, status)
-       VALUES ($1,'Cata Ofertas','5511913522426','',$2,$3,$4,$5,$6,$7,'aprovado',$8)`,
-      ["V" + String(n).padStart(4, "0"), p.nome, p.categoria, p.estado, p.preco, p.descricao, p.foto,
-       p.status === "vendido" ? "vendido" : p.status === "reservado" ? "negociando" : "anunciado"]);
-  }
-  console.log("Produtos iniciais carregados:", lista.length);
-}
+  if (url.pathname.startsWith("/api/")) { tratarApi(req, res, url); return; }
 
-const PORT = process.env.PORT || 3000;
-iniciarBanco()
-  .then(criarAdmin)
-  .then(carregarProdutosIniciais)
-  .then(() => app.listen(PORT, () => console.log("Cata Ofertas rodando na porta " + PORT)))
-  .catch(e => { console.error("Falha ao iniciar:", e); process.exit(1); });
+  if (req.method !== "GET" && req.method !== "HEAD") return enviarJson(res, 405, { erro: "Método não permitido." });
+  servirEstatico(req, res, url.pathname);
+});
+
+servidor.requestTimeout = 120 * 1000;
+servidor.headersTimeout = 30 * 1000;
+
+servidor.on("error", e => {
+  if (e.code === "EADDRINUSE") console.error(`\nA porta ${cfg.porta} já está em uso. Feche o outro programa ou mude "porta" no config.json.\n`);
+  else console.error(e);
+  process.exit(1);
+});
+
+const novaSenha = iniciarSenhaAdmin();
+servidor.listen(cfg.porta, cfg.host, () => {
+  const linhas = [
+    "",
+    "  ┌──────────────────────────────────────────────┐",
+    "  │   Cata Ofertas no ar!                        │",
+    "  └──────────────────────────────────────────────┘",
+    `  Site:   http://localhost:${cfg.porta}`,
+    `  Admin:  http://localhost:${cfg.porta}/admin.html`
+  ];
+  if (novaSenha) {
+    linhas.push("", "  PRIMEIRO ACESSO — senha do admin" + (novaSenha.gerada ? " (gerada agora):" : ":"), `      ${novaSenha.senha}`,
+      "  Anote em local seguro: ela não será mostrada de novo.", "  Para trocar depois:  npm run senha-admin");
+  }
+  linhas.push("", "  Para desligar: Ctrl + C", "");
+  console.log(linhas.join("\n"));
+});
+
+setInterval(() => { try { auth.limparSessoesExpiradas(db); } catch { /* ignora */ } }, 3600 * 1000).unref();
+
+function encerrar() {
+  servidor.close(() => { try { db.close(); } catch { /* ignora */ } process.exit(0); });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on("SIGINT", encerrar);
+process.on("SIGTERM", encerrar);
+process.on("unhandledRejection", e => console.error("Erro não tratado:", e));

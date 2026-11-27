@@ -18,6 +18,8 @@
     <div class="container">
       <a class="logo" href="index.html"><img src="images/logo.png" alt="Cata Ofertas"></a>
       <nav>
+        <a class="extra" href="index.html#sobre">Quem somos</a>
+        <a class="extra" href="index.html#fazemos">O que fazemos</a>
         <a class="extra" href="index.html#como">Como funciona</a>
         <a class="extra" href="index.html#catalogo">Produtos</a>
         <a class="extra" href="parcerias.html">Parcerias</a>
@@ -67,6 +69,19 @@
           <div class="dor"><strong>Não tem conhecimento?</strong><span>A gente monta o anúncio ✓</span></div>
           <div class="dor"><strong>Não tem disposição?</strong><span>A gente negocia por você ✓</span></div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fazemos" style="padding-top:0">
+    <div class="container">
+      <div class="titulo-secao"><span>O que fazemos</span><h2>Cuidamos de todas as etapas da sua venda</h2></div>
+      <p class="faz-intro">Você nos entrega o produto e a gente transforma em venda. Do primeiro clique até o fechamento do negócio, o trabalho é nosso.</p>
+      <div class="faz-grid">
+        <div class="faz-card"><div class="ico">📸</div><strong>Fotografia do produto</strong><p>Fotos bem feitas, que mostram o produto do melhor jeito.</p></div>
+        <div class="faz-card"><div class="ico">✍️</div><strong>Anúncios atrativos</strong><p>Título, descrição e apresentação pensados para chamar a atenção.</p></div>
+        <div class="faz-card"><div class="ico">📢</div><strong>Divulgação</strong><p>Seu produto aparece para possíveis compradores, no nosso site e nos nossos canais.</p></div>
+        <div class="faz-card"><div class="ico">🤝</div><strong>Negociação</strong><p>Conversamos com os interessados e conduzimos a venda por você.</p></div>
       </div>
     </div>
   </section>
@@ -154,6 +169,14 @@
   </footer>
   <a class="whats-flutuante link-whats" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">💬 <span>Fale conosco</span></a>
 
+  <!-- Detalhe do produto -->
+  <div class="detalhe oculto" id="detalhe" role="dialog" aria-modal="true" aria-label="Detalhes do produto">
+    <div class="detalhe-caixa">
+      <button class="det-fechar" id="detFechar" type="button" aria-label="Fechar">✕</button>
+      <div id="detCorpo"></div>
+    </div>
+  </div>
+
   <!-- Gaveta: Tenho interesse -->
   <div class="fundo-escuro" id="fundo"></div>
   <aside class="gaveta" id="gaveta" aria-label="Tenho interesse">
@@ -162,18 +185,27 @@
       <button class="btn sec pequeno" id="fechar">Fechar ✕</button>
     </header>
     <div class="corpo">
-      <div class="item-carrinho" id="resumo"></div>
-      <p style="color:var(--muted);font-size:.85rem">Deixe seus dados e nossa equipe fala com você pelo WhatsApp. A negociação é feita pela Cata Ofertas.</p>
-      <label class="campo">Seu nome <input id="nome" placeholder="Nome completo"></label>
-      <label class="campo">WhatsApp <input id="whats" placeholder="(11) 99999-9999" inputmode="tel"></label>
-      <label class="campo">Observação (opcional) <textarea id="obs" placeholder="Ex.: queria negociar o valor, ver mais fotos..."></textarea></label>
-      <label class="campo">Código da parceira (opcional) <input id="codigo" placeholder="Ex.: MARIA123"></label>
-      <button class="btn verde" id="enviarInteresse">Enviar pelo WhatsApp</button>
+      <div id="interesseForm">
+        <div class="item-carrinho" id="resumo"></div>
+        <p class="nota-pequena">Deixe seus dados e nossa equipe fala com você pelo WhatsApp. A negociação é feita pela Cata Ofertas.</p>
+        <label class="campo">Seu nome <input id="nome" placeholder="Nome completo" maxlength="80"></label>
+        <label class="campo">WhatsApp <input id="whats" placeholder="(11) 99999-9999" inputmode="tel"></label>
+        <label class="campo">Observação (opcional) <textarea id="obs" maxlength="500" placeholder="Ex.: queria negociar o valor, ver mais fotos..."></textarea></label>
+        <label class="campo">Código da parceira (opcional) <input id="codigo" placeholder="Ex.: MARIA123"></label>
+        <div class="msg-erro" id="erroInteresse"></div>
+        <button class="btn verde" id="enviarInteresse">Enviar meu interesse</button>
+      </div>
+      <div id="interesseOk" class="sucesso oculto">
+        <h3>Interesse registrado! 🎉</h3>
+        <p class="nota-pequena">Protocolo <strong id="protocoloInteresse"></strong>. Nossa equipe vai falar com você. Se quiser adiantar, chame no WhatsApp:</p>
+        <a class="btn verde" id="zapInteresse" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a>
+      </div>
     </div>
   </aside>
 
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

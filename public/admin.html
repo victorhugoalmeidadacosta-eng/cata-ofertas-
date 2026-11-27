@@ -20,78 +20,81 @@
   </header>
 
   <section class="pagina-topo">
-    <div class="container">
+    <div class="container" style="max-width:1100px">
       <div class="titulo-secao"><span>Área restrita</span><h2>Painel administrativo</h2></div>
 
       <div id="telaLogin" class="caixa" style="max-width:380px">
         <h3>Acesso administrativo</h3>
-        <div class="form-grid">
-          <input type="text" id="usuario" placeholder="Usuário" autocomplete="username">
-          <div class="copiar">
-            <input type="password" id="senha" placeholder="Senha" autocomplete="current-password">
-            <button class="btn" id="btnEntrar">Entrar</button>
-          </div>
-        </div>
+        <form id="formAdmin" class="form-grid">
+          <label class="campo">Usuário <input id="usuario" required autocomplete="username"></label>
+          <label class="campo">Senha <input type="password" id="senha" required autocomplete="current-password"></label>
+          <div class="msg-erro" id="erroAdmin"></div>
+          <button class="btn" type="submit">Entrar</button>
+        </form>
       </div>
 
       <div id="telaAdmin" class="oculto">
-        <div style="text-align:right;margin-bottom:10px"><button class="btn sec pequeno" id="btnSairAdmin" type="button">Sair do painel</button></div>
-
         <div class="painel-grid">
-          <div class="kpi"><span>Aguardando aprovação</span><strong id="kPendentes">0</strong></div>
           <div class="kpi"><span>Pedidos de venda</span><strong id="kVendas">0</strong></div>
+          <div class="kpi"><span>⏳ Aguardando autorização</span><strong id="kAguardando">0</strong></div>
+          <div class="kpi"><span>Aguardando atenção</span><strong id="kNovos">0</strong></div>
+          <div class="kpi"><span>Fotos recebidas</span><strong id="kFotos">0</strong></div>
           <div class="kpi"><span>Interesses de compra</span><strong id="kInteresses">0</strong></div>
           <div class="kpi"><span>Volume vendido</span><strong id="kVolume">R$ 0,00</strong></div>
           <div class="kpi"><span>Comissões a pagar</span><strong id="kPagar">R$ 0,00</strong></div>
           <div class="kpi"><span>Parceiras</span><strong id="kParc">0</strong></div>
         </div>
 
-        <div class="caixa">
-          <h3>Anúncios aguardando aprovação</h3>
-          <p style="color:var(--muted);margin-bottom:10px;font-size:.9rem">Só aparece no site o que você aprovar aqui.</p>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Protocolo</th><th>Vendedor</th><th>Produto</th><th>Valor</th><th>Decisão</th></tr></thead>
-              <tbody id="tbPendentes"></tbody>
-            </table>
-          </div>
+        <div class="abas abas-admin">
+          <button class="aba ativa" data-aba="vendas" type="button">Pedidos de venda</button>
+          <button class="aba" data-aba="interesses" type="button">Interesses</button>
+          <button class="aba" data-aba="ofertas" type="button">Ofertas no site</button>
+          <button class="aba" data-aba="parceiras" type="button">Parceiras</button>
+          <button class="btn sec pequeno" id="btnSairAdmin" type="button">Sair</button>
         </div>
 
-        <div class="caixa">
-          <h3>Pedidos de venda (quem quer vender)</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Protocolo</th><th>Vendedor</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>No site</th><th>Pagamento</th></tr></thead>
-              <tbody id="tbVendas"></tbody>
-            </table>
-          </div>
+        <div class="aba-painel" id="aba-vendas">
+          <div class="chips" id="filtrosVendas"></div>
+          <div id="listaVendas"></div>
         </div>
 
-        <div class="caixa">
-          <h3>Interesses de compra (quem quer comprar)</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Protocolo</th><th>Comprador</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>Pagamento</th></tr></thead>
-              <tbody id="tbInteresses"></tbody>
-            </table>
-          </div>
+        <div class="aba-painel oculto" id="aba-interesses">
+          <div class="caixa"><div class="tabela-scroll"><table>
+            <thead><tr><th>Protocolo</th><th>Comprador</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>Pagamento</th></tr></thead>
+            <tbody id="tbInteresses"></tbody></table></div></div>
         </div>
 
-        <div class="caixa">
-          <h3>Parceiras</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Código</th><th>Nome</th><th>WhatsApp</th><th>Cidade</th><th>Pix</th><th>A pagar</th></tr></thead>
-              <tbody id="tbParceiras"></tbody>
-            </table>
+        <div class="aba-painel oculto" id="aba-ofertas">
+          <div class="caixa">
+            <h3>Nova oferta</h3>
+            <form id="formProduto" class="form-grid">
+              <label class="campo">Nome <input name="nome" required maxlength="120"></label>
+              <div class="linha3">
+                <label class="campo">Preço (R$) <input name="preco" inputmode="decimal" required></label>
+                <label class="campo">Categoria <select name="categoria"></select></label>
+                <label class="campo">Estado <select name="estado"></select></label>
+              </div>
+              <label class="campo">Descrição <textarea name="descricao" maxlength="1500"></textarea></label>
+              <label class="campo">Foto <input type="file" name="foto" accept="image/*"></label>
+              <div class="msg-erro" id="erroProduto"></div>
+              <button class="btn" type="submit">Publicar no site</button>
+            </form>
           </div>
+          <div id="listaProdutos"></div>
+        </div>
+
+        <div class="aba-painel oculto" id="aba-parceiras">
+          <div class="caixa"><div class="tabela-scroll"><table>
+            <thead><tr><th>Código</th><th>Nome</th><th>WhatsApp</th><th>Cidade</th><th>Pix</th><th>A pagar</th></tr></thead>
+            <tbody id="tbParceiras"></tbody></table></div></div>
         </div>
       </div>
     </div>
   </section>
 
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

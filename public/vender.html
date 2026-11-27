@@ -48,18 +48,33 @@
         </div>
 
         <div class="caixa">
+          <div id="portaoLogin" class="oculto">
+            <h3>Entre para vender</h3>
+            <p class="nota-pequena">Para acompanhar o andamento e enviar as fotos do seu produto, você precisa de uma conta. É rápido: só nome, WhatsApp e senha.</p>
+            <a class="btn" href="login.html?voltar=vender.html">Entrar ou criar conta</a>
+          </div>
+          <div id="areaVender">
           <h3>Dados do produto</h3>
           <form id="formVender" class="form-grid">
-            <label class="campo">Produto que quer vender <input name="produto" placeholder="Ex.: Bicicleta aro 29" required></label>
+            <label class="campo">Produto que quer vender <input name="produto" placeholder="Ex.: Bicicleta aro 29" maxlength="120" required></label>
             <div class="linha2">
               <label class="campo">Categoria <select name="categoria" required></select></label>
               <label class="campo">Estado <select name="estado" required></select></label>
             </div>
             <div class="linha2">
               <label class="campo">Preço desejado (opcional) <input name="preco" placeholder="Ex.: 1.200,00" inputmode="decimal"></label>
-              <label class="campo">Cidade <input name="cidade" required></label>
+              <label class="campo">Cidade <input name="cidade" maxlength="80" required></label>
             </div>
-            <label class="campo">Descrição (opcional) <textarea name="descricao" placeholder="Conte sobre o produto: tempo de uso, marca, defeitos, o que acompanha..."></textarea></label>
+            <label class="campo">Descrição (opcional) <textarea name="descricao" maxlength="1500" placeholder="Conte sobre o produto: tempo de uso, marca, defeitos, o que acompanha..."></textarea></label>
+
+            <div class="campo">
+              <span>Fotos do produto (<b id="fotosContador">0</b> de <span id="fotosMax">8</span>)</span>
+              <div class="fotos-grade" id="fotosPrev"></div>
+              <label class="foto-add-card" id="fotosAdd"><input type="file" id="fotosInput" accept="image/*" multiple hidden><span>📷<br>Adicionar fotos</span></label>
+              <small class="nota-pequena">Fotos de vários ângulos ajudam a vender mais rápido. Elas ficam visíveis só para você e para a equipe da Cata Ofertas.</small>
+              <div class="msg-erro" id="erroFotos"></div>
+            </div>
+
             <div class="linha2">
               <label class="campo">Seu nome <input name="nome" required autocomplete="name"></label>
               <label class="campo">Seu WhatsApp <input name="whatsapp" placeholder="(11) 99999-9999" inputmode="tel" required></label>
@@ -71,11 +86,14 @@
 
           <div id="sucesso" class="sucesso oculto">
             <h3>Recebemos seu pedido! 🎉</h3>
-            <p style="color:var(--muted);margin:6px 0 14px">Protocolo <strong id="protocolo" style="color:var(--text)"></strong>. Abrimos o WhatsApp para você enviar os dados direto para nossa equipe. Se ele não abriu, use o botão abaixo.</p>
+            <p class="nota-pequena">Protocolo <strong id="protocolo"></strong>. Você acompanha o andamento na sua conta.</p>
+            <p id="progresso" class="nota-pequena"></p>
             <div class="acoes" style="justify-content:center">
-              <a class="btn verde" id="btnWhats" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a>
+              <button class="btn sec oculto" id="btnRetentar" type="button">Tentar enviar as fotos de novo</button>
+              <a class="btn verde" id="btnWhats" href="#" target="_blank" rel="noopener">Avisar no WhatsApp</a>
               <a class="btn sec" href="login.html">Acompanhar na minha conta</a>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -111,8 +129,9 @@
   </footer>
   <a class="whats-flutuante link-whats" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">💬 <span>Fale conosco</span></a>
 
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
   <script src="vender.js"></script>
 </body>
 </html>
