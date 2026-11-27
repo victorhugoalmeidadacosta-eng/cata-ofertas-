@@ -7,11 +7,9 @@ function entrar() {
   desenhar();
 }
 
-document.getElementById("btnEntrar").addEventListener("click", () => {
-  if (document.getElementById("senha").value === CONFIG.senhaAdmin) {
-    try { sessionStorage.setItem("admin", "1"); } catch {}
-    entrar();
-  } else alert("Senha incorreta.");
+document.getElementById("btnEntrar").addEventListener("click", async () => {
+  const r = await Store.entrarAdmin(document.getElementById("senha").value);
+  if (r.erro) alert(r.erro); else entrar();
 });
 
 function linha(x, estados, atributoStatus, detalhe) {
@@ -85,4 +83,4 @@ telaAdmin.addEventListener("click", e => {
   }
 });
 
-try { if (sessionStorage.getItem("admin") === "1") entrar(); } catch {}
+if (Store.adminLogado()) entrar();

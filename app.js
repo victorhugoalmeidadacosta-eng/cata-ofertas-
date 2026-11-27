@@ -1,59 +1,55 @@
-// ===== Indicação por link (?ref=CODIGO) =====
-const params = new URLSearchParams(location.search);
-if (params.get("ref")) Store.guardarIndicacao(params.get("ref"));
+// ===== Página inicial: indicação, produtos, "Tenho interesse", carrossel e vídeo =====
+(async function () {
+  const params = new URLSearchParams(location.search);
+  if (params.get("ref")) guardarIndicacao(params.get("ref"));
 
-const faixa = document.getElementById("faixaIndicacao");
-const codigoAtual = Store.indicacaoAtual();
-if (codigoAtual) {
-  const p = Store.buscarParceira(codigoAtual);
-  if (p) {
-    faixa.textContent = `Você chegou por indicação de ${p.nome} 💚`;
+  const faixa = document.getElementById("faixaIndicacao");
+  const ind = indicacaoAtual();
+  if (ind) {
+    faixa.textContent = `Você chegou por indicação do código ${ind.codigo} 💚`;
     faixa.style.display = "block";
-    document.getElementById("codigo").value = codigoAtual;
+    document.getElementById("codigo").value = ind.codigo;
   }
-}
-
-document.getElementById("ano").textContent = new Date().getFullYear();
-document.getElementById("txtComissao").textContent = CONFIG.comissaoPercentual + "%";
-document.querySelectorAll(".link-whats").forEach(a => {
-  a.href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent("Olá! Vim pelo site da Cata Ofertas.")}`;
-});
+  const _t = document.getElementById("txtComissao"); if (_t) _t.textContent = CONFIG.comissaoPercentual + "%";
+  iniciarComum();
+})();
 
 // ===== Catálogo de produtos à venda =====
 const grade = document.getElementById("grade");
 const busca = document.getElementById("busca");
 const chips = document.getElementById("chips");
+let PRODUTOS = [];
 let categoriaAtiva = "";
 
-const categorias = [...new Set(PRODUTOS.map(p => p.categoria))];
-chips.innerHTML = ["Todos", ...categorias].map((c, i) =>
-  `<button class="chip ${i === 0 ? "ativo" : ""}" data-cat="${i === 0 ? "" : esc(c)}">${esc(c)}</button>`).join("");
+const ROTULO = { disponivel: "● Disponível", reservado: "Reservado", vendido: "Vendido" };
+
+function desenharChips() {
+  const categorias = [...new Set(PRODUTOS.map(p => p.categoria))];
+  chips.innerHTML = ["Todos", ...categorias].map((c, i) =>
+    `<button class="chip ${(i === 0 && !categoriaAtiva) || c === categoriaAtiva ? "ativo" : ""}" data-cat="${i === 0 ? "" : esc(c)}">${esc(c)}</button>`).join("");
+}
 chips.addEventListener("click", e => {
   const b = e.target.closest(".chip");
   if (!b) return;
   categoriaAtiva = b.dataset.cat;
-  [...chips.children].forEach(x => x.classList.toggle("ativo", x === b));
+  desenharChips();
   desenharCatalogo();
 });
 
-const ROTULO = { disponivel: "● Disponível", reservado: "Reservado", vendido: "Vendido" };
-const ORDEM = { disponivel: 0, reservado: 1, vendido: 2 };
-
 function desenharCatalogo() {
   const termo = busca.value.trim().toLowerCase();
-  const lista = PRODUTOS
-    .filter(p => (!categoriaAtiva || p.categoria === categoriaAtiva) &&
-      (!termo || (p.nome + " " + p.descricao + " " + p.categoria).toLowerCase().includes(termo)))
-    .sort((a, b) => ORDEM[a.status] - ORDEM[b.status]);
+  const lista = PRODUTOS.filter(p => (!categoriaAtiva || p.categoria === categoriaAtiva) &&
+    (!termo || (p.nome + " " + p.descricao + " " + p.categoria).toLowerCase().includes(termo)));
   if (!lista.length) { grade.innerHTML = "<p class='vazio'>Nenhum produto encontrado.</p>"; return; }
   grade.innerHTML = lista.map(p => {
     const livre = p.status === "disponivel";
-    const visual = p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}">` : `<span class="emoji">${p.emoji}</span>`;
+    const visual = p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}" loading="lazy">` : `<span class="emoji">${esc(p.emoji)}</span>`;
     return `
-    <article class="card ${esc(p.status)}">
+    <article class="card ${esc(p.status)}" data-det="${p.id}" tabindex="0" role="button" aria-label="Ver detalhes de ${esc(p.nome)}">
       <div class="card-visual ${p.foto ? "foto" : ""}">
         ${visual}
         <span class="estoque ${p.status === "reservado" ? "res" : p.status === "vendido" ? "zero" : ""}">${ROTULO[p.status] || ""}</span>
+        ${p.fotoReal ? '<span class="selo-real">📷 Foto real</span>' : ""}
       </div>
       <div class="card-corpo">
         <span class="cat">${esc(p.categoria)} · ${esc(p.estado)}</span>
@@ -70,49 +66,113 @@ function desenharCatalogo() {
 busca.addEventListener("input", desenharCatalogo);
 grade.addEventListener("click", e => {
   const b = e.target.closest("[data-int]");
-  if (b) abrirInteresse(Number(b.dataset.int));
+  if (b) return abrirInteresse(Number(b.dataset.int));
+  const c = e.target.closest("[data-det]");
+  if (c) abrirDetalhe(Number(c.dataset.det));
 });
+grade.addEventListener("keydown", e => {
+  const c = e.target.closest("[data-det]");
+  if (c && e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirDetalhe(Number(c.dataset.det)); }
+});
+
+// ===== Detalhe do produto (abas: fotos ilustrativas / foto real) =====
+const detalhe = document.getElementById("detalhe");
+const detCorpo = document.getElementById("detCorpo");
+let detProduto = null, detFotoIdx = 0, detAba = "ilustrativas";
+
+function fotosIlustrativas(p) { return [p.foto, ...(p.galeria || [])].filter(Boolean); }
+
+function desenharDetalhe() {
+  const p = detProduto;
+  const tabs = p.fotoReal
+    ? `<div class="abas det-abas" role="tablist">
+         <button type="button" class="aba ${detAba === "ilustrativas" ? "ativa" : ""}" data-det-aba="ilustrativas" role="tab">Fotos ilustrativas</button>
+         <button type="button" class="aba ${detAba === "real" ? "ativa" : ""}" data-det-aba="real" role="tab">📷 Foto real</button>
+       </div>` : "";
+  let galeria;
+  if (detAba === "real" && p.fotoReal) {
+    galeria = `<div class="det-foto"><img src="${esc(p.fotoReal)}" alt="Foto real de ${esc(p.nome)}"></div>
+      <p class="det-aviso real">✅ Esta é a foto real do produto que você vai receber.</p>`;
+  } else {
+    const fotos = fotosIlustrativas(p);
+    galeria = fotos.length
+      ? `<div class="det-foto"><img src="${esc(fotos[detFotoIdx] || fotos[0])}" alt="${esc(p.nome)}"></div>
+         ${fotos.length > 1 ? `<div class="det-mini">${fotos.map((f, i) => `<button type="button" class="${i === detFotoIdx ? "ativa" : ""}" data-det-foto="${i}" aria-label="Foto ${i + 1}"><img src="${esc(f)}" alt=""></button>`).join("")}</div>` : ""}`
+      : `<div class="det-foto emoji">${esc(p.emoji)}</div>`;
+    if (p.fotoReal) galeria += `<p class="det-aviso">🎨 Imagens ilustrativas, geradas por IA. Veja a aba <b>Foto real</b> para o produto de verdade.</p>`;
+  }
+  const livre = p.status === "disponivel";
+  detCorpo.innerHTML = `${tabs}${galeria}
+    <span class="cat">${esc(p.categoria)} · ${esc(p.estado)}</span>
+    <h3>${esc(p.nome)}</h3>
+    <p class="det-desc">${esc(p.descricao)}</p>
+    <div class="det-rodape"><strong class="resumo-preco">${brl(p.preco)}</strong>
+      <button class="btn" id="detInteresse" ${livre ? "" : "disabled"}>${livre ? "Tenho interesse" : p.status === "reservado" ? "Reservado" : "Vendido"}</button></div>`;
+}
+function abrirDetalhe(id) {
+  detProduto = PRODUTOS.find(p => p.id === id);
+  if (!detProduto) return;
+  detAba = "ilustrativas"; detFotoIdx = 0;
+  desenharDetalhe();
+  detalhe.classList.remove("oculto");
+  document.body.classList.add("sem-rolagem");
+}
+function fecharDetalhe() { detalhe.classList.add("oculto"); document.body.classList.remove("sem-rolagem"); }
+detalhe.addEventListener("click", e => {
+  if (e.target === detalhe || e.target.closest("#detFechar")) return fecharDetalhe();
+  const a = e.target.closest("[data-det-aba]");
+  if (a) { detAba = a.dataset.detAba; desenharDetalhe(); return; }
+  const f = e.target.closest("[data-det-foto]");
+  if (f) { detFotoIdx = Number(f.dataset.detFoto); desenharDetalhe(); return; }
+  if (e.target.closest("#detInteresse")) { const id = detProduto.id; fecharDetalhe(); abrirInteresse(id); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") fecharDetalhe(); });
+
+function carregarProdutos() {
+  PRODUTOS = PRODUTOS_DADOS;
+  desenharChips();
+  desenharCatalogo();
+}
+carregarProdutos();
 
 // ===== Gaveta "Tenho interesse" =====
 const gaveta = document.getElementById("gaveta");
 const fundo = document.getElementById("fundo");
 const resumo = document.getElementById("resumo");
+const formInteresse = document.getElementById("interesseForm");
+const okInteresse = document.getElementById("interesseOk");
 let produtoAtual = null;
 
 function abrirInteresse(id) {
   produtoAtual = PRODUTOS.find(p => p.id === id);
   if (!produtoAtual) return;
   resumo.innerHTML = `<div><strong>${esc(produtoAtual.nome)}</strong><br><small>${esc(produtoAtual.categoria)} · ${esc(produtoAtual.estado)}</small></div>
-    <strong style="font-family:var(--font-title);font-weight:400;font-size:1.4rem">${brl(produtoAtual.preco)}</strong>`;
+    <strong class="resumo-preco">${brl(produtoAtual.preco)}</strong>`;
+  formInteresse.classList.remove("oculto");
+  okInteresse.classList.add("oculto");
+  document.getElementById("erroInteresse").textContent = "";
   gaveta.classList.add("aberta"); fundo.classList.add("aberto");
 }
 const fechar = () => { gaveta.classList.remove("aberta"); fundo.classList.remove("aberto"); };
 document.getElementById("fechar").onclick = fechar;
 fundo.onclick = fechar;
+document.addEventListener("keydown", e => { if (e.key === "Escape") fechar(); });
 
 document.getElementById("enviarInteresse").addEventListener("click", () => {
+  const erro = document.getElementById("erroInteresse");
+  erro.textContent = "";
+  if (!produtoAtual) return;
   const nome = document.getElementById("nome").value.trim();
   const whats = document.getElementById("whats").value.trim();
   const obs = document.getElementById("obs").value.trim();
-  const codigoDigitado = document.getElementById("codigo").value.trim().toUpperCase();
-  if (!produtoAtual) return;
-  if (!nome || whats.replace(/\D/g, "").length < 10) return alert("Informe seu nome e um WhatsApp válido.");
-
-  const parceira = Store.buscarParceira(codigoDigitado);
-  if (codigoDigitado && !parceira) return alert("Código de parceira não encontrado. Confira ou deixe em branco.");
-
-  const i = Store.criarInteresse({
-    nome, whatsapp: whats, produtoId: produtoAtual.id, produto: produtoAtual.nome,
-    valor: produtoAtual.preco, obs,
-    parceira: parceira ? parceira.codigo : null,
-    comissao: parceira ? Store.calcularComissao(produtoAtual.preco) : 0
-  });
-
-  const msg = `Olá! Tenho interesse neste produto da Cata Ofertas (protocolo ${i.id}):\n\n• ${produtoAtual.nome} — ${brl(produtoAtual.preco)}\n\nNome: ${nome}\nWhatsApp: ${whats}` +
-    (obs ? `\nObservação: ${obs}` : "") + (parceira ? `\nIndicação: ${parceira.codigo}` : "");
-  document.getElementById("obs").value = "";
-  fechar();
-  window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`, "_blank");
+  const codigo = document.getElementById("codigo").value.trim();
+  if (!nome || soDigitos(whats).length < 10) { erro.textContent = "Informe seu nome e um WhatsApp válido, com DDD."; return; }
+  registrarNoServidor("/api/interesses", { nome, whatsapp: whats, produtoId: produtoAtual.id, produto: produtoAtual.nome, valor: produtoAtual.preco, obs, parceira: codigo });
+  const msg = `Olá! Tenho interesse neste produto da Cata Ofertas:\n\n• ${produtoAtual.nome} — ${brl(produtoAtual.preco)}\n\nNome: ${nome}\nWhatsApp: ${whats}` +
+    (obs ? `\nObservação: ${obs}` : "") + (codigo ? `\nCódigo da parceira: ${codigo}` : "");
+  document.getElementById("zapInteresse").href = linkWhats(CONFIG.whatsapp, msg);
+  formInteresse.classList.add("oculto");
+  okInteresse.classList.remove("oculto");
 });
 
 // ===== Carrossel =====
@@ -123,10 +183,10 @@ document.getElementById("enviarInteresse").addEventListener("click", () => {
   if (!trilho || !SLIDES.length) { if (caixa) caixa.style.display = "none"; return; }
 
   trilho.innerHTML = SLIDES.map(s => {
-    const fundo = s.tipo === "imagem" ? "#000" : (s.fundo || "#111");
+    const fundoSlide = s.tipo === "imagem" ? "#000" : (s.fundo || "#111");
     const img = s.img ? `<img src="${esc(s.img)}" alt="${esc(s.alt || "")}">` : "";
     const botao = s.botao ? `<a class="btn" href="${esc(s.link || "#")}">${esc(s.botao)}</a>` : "";
-    return `<div class="slide" style="background:${fundo}">
+    return `<div class="slide" style="background:${fundoSlide}">
       <div class="conteudo"><h2>${esc(s.titulo || "")}</h2><p>${esc(s.texto || "")}</p>${botao}</div>${img}</div>`;
   }).join("");
   pontos.innerHTML = SLIDES.map((_, i) => `<button aria-label="Ir para o slide ${i + 1}" data-i="${i}"></button>`).join("");
@@ -155,21 +215,9 @@ document.getElementById("enviarInteresse").addEventListener("click", () => {
     }
     x0 = null; iniciarAuto();
   });
-
   ir(0);
   iniciarAuto();
 })();
-
-// ===== Cliente logado: botão do topo e dados pré-preenchidos =====
-(function () {
-  const cli = Store.clienteAtual();
-  if (!cli) return;
-  document.getElementById("linkEntrar").textContent = "👤 " + cli.nome.split(" ")[0];
-  document.getElementById("nome").value = cli.nome;
-  document.getElementById("whats").value = cli.whatsapp;
-})();
-
-desenharCatalogo();
 
 // ===== Vídeo de apresentação (sem som): toca só quando está visível =====
 (function () {
@@ -188,9 +236,7 @@ desenharCatalogo();
         if (e.isIntersecting) v.play().catch(() => {}); else v.pause();
       });
     }, { threshold: 0.35 }).observe(v);
-  } else {
-    v.play().catch(() => {});
-  }
+  } else { v.play().catch(() => {}); }
   const alternar = () => {
     if (v.paused) { pausadoPeloUsuario = false; v.play().catch(() => {}); }
     else { pausadoPeloUsuario = true; v.pause(); }

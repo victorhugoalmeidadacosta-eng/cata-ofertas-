@@ -1,5 +1,16 @@
-// Camada de dados simples usando localStorage (demonstração).
-// Em produção, troque por um backend (Firebase, Supabase, Node + banco de dados etc.).
+// Camada de dados: guarda tudo no servidor (server.js, pasta data/). Mesmas funções de antes.
+// Usa requisições síncronas para o resto do site continuar funcionando sem alterações.
+function api(metodo, url, corpo) {
+  const x = new XMLHttpRequest();
+  x.open(metodo, url, false);
+  x.setRequestHeader("Content-Type", "application/json");
+  try { x.send(corpo ? JSON.stringify(corpo) : null); } catch { return { erro: "Sem conexão com o servidor." }; }
+  let r = {};
+  try { r = JSON.parse(x.responseText); } catch {}
+  if (x.status >= 400 && !r.erro) r.erro = "Falha na comunicação com o servidor.";
+  return r;
+}
+let _admin = null, _adminEm = 0;
 const Store = {
   ler(chave, padrao) {
     try { const v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; }
@@ -9,22 +20,26 @@ const Store = {
     try { localStorage.setItem(chave, JSON.stringify(valor)); } catch {}
   },
 
+  // ---- Admin (só funciona com o admin logado no servidor) ----
+  async entrarAdmin(senha) { return api("POST", "/api/admin/entrar", { senha }); },
+  adminLogado() { return !api("GET", "/api/admin/dados").erro; },
+  _dadosAdmin() {
+    if (!_admin || Date.now() - _adminEm > 800) { const r = api("GET", "/api/admin/dados"); _admin = r.erro ? { solicitacoes: [], interesses: [], parceiras: [] } : r; _adminEm = Date.now(); }
+    return _admin;
+  },
+
   // ---- Parceiras ----
-  parceiras() { return this.ler("parceiras", []); },
-  salvarParceiras(l) { this.gravar("parceiras", l); },
-  criarParceira({ nome, whatsapp, cidade, pix }) {
-    const lista = this.parceiras();
-    const base = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 5) || "PARC";
-    let codigo;
-    do { codigo = base + Math.floor(100 + Math.random() * 900); }
-    while (lista.some(p => p.codigo === codigo));
-    const nova = { codigo, nome, whatsapp, cidade, pix, criadaEm: new Date().toISOString() };
-    lista.push(nova);
-    this.salvarParceiras(lista);
-    return nova;
+  parceiras() { return this._dadosAdmin().parceiras; },
+  criarParceira(dados) {
+    const r = api("POST", "/api/parceiras", dados);
+    if (r.erro) { alert(r.erro); throw new Error(r.erro); }
+    return r.parceira;
   },
   buscarParceira(codigo) {
-    return this.parceiras().find(p => p.codigo === (codigo || "").trim().toUpperCase());
+    codigo = (codigo || "").trim();
+    if (!codigo) return undefined;
+    const r = api("GET", "/api/parceira?codigo=" + encodeURIComponent(codigo));
+    return r.codigo ? r : undefined;
   },
 
   // ---- Indicação (guardada por alguns dias) ----
@@ -40,89 +55,36 @@ const Store = {
   },
   calcularComissao(valor) { return Math.round((valor || 0) * CONFIG.comissaoPercentual) / 100; },
 
-  // ---- Solicitações de venda (quem quer vender com a Cata Ofertas) ----
-  solicitacoes() { return this.ler("solicitacoes", []); },
-  salvarSolicitacoes(l) { this.gravar("solicitacoes", l); },
-  criarSolicitacao(dados) {
-    const lista = this.solicitacoes();
-    const s = {
-      id: "V" + String(lista.length + 1).padStart(4, "0"),
-      criadoEm: new Date().toISOString(),
-      status: "recebido", // ver STATUS_VENDA em data.js
-      comissaoPaga: false,
-      ...dados
-    };
-    lista.push(s);
-    this.salvarSolicitacoes(lista);
-    return s;
+  // ---- Solicitações de venda e interesses de compra ----
+  _criar(url, dados) {
+    const r = api("POST", url, dados);
+    if (r.erro) { alert(r.erro); throw new Error(r.erro); }
+    return r.registro;
   },
+  solicitacoes() { return this._dadosAdmin().solicitacoes; },
+  interesses() { return this._dadosAdmin().interesses; },
+  criarSolicitacao(dados) { return this._criar("/api/solicitacoes", dados); },
+  criarInteresse(dados) { return this._criar("/api/interesses", dados); },
 
-  // ---- Interesses de compra (quem quer comprar um produto do catálogo) ----
-  interesses() { return this.ler("interesses", []); },
-  salvarInteresses(l) { this.gravar("interesses", l); },
-  criarInteresse(dados) {
-    const lista = this.interesses();
-    const i = {
-      id: "I" + String(lista.length + 1).padStart(4, "0"),
-      criadoEm: new Date().toISOString(),
-      status: "novo", // ver STATUS_INTERESSE em data.js
-      comissaoPaga: false,
-      ...dados
-    };
-    lista.push(i);
-    this.salvarInteresses(lista);
-    return i;
-  },
-
-  // ---- Utilidades para registros de venda/interesse (prefixo V ou I) ----
+  // ---- Utilidades usadas pelo admin ----
   buscarRegistro(id) {
-    const lista = id[0] === "V" ? this.solicitacoes() : this.interesses();
-    return { lista, item: lista.find(x => x.id === id), salvar: id[0] === "V" ? l => this.salvarSolicitacoes(l) : l => this.salvarInteresses(l) };
+    const tipo = id[0] === "V" ? "V" : "I";
+    const lista = (tipo === "V" ? this.solicitacoes() : this.interesses()).map(x => ({ ...x }));
+    return { lista, item: lista.find(x => x.id === id), salvar: l => { const r = api("POST", "/api/admin/salvar", { tipo, lista: l }); _admin = null; if (r.erro) alert(r.erro); } };
   },
   comissoesDaParceira(codigo) {
-    const itens = [
-      ...this.solicitacoes().filter(x => x.parceira === codigo).map(x => ({ ...x, tipo: "Venda indicada" })),
-      ...this.interesses().filter(x => x.parceira === codigo).map(x => ({ ...x, tipo: "Compra indicada" }))
-    ].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
-    const pendente = itens.filter(x => x.status === "vendido" && !x.comissaoPaga).reduce((s, x) => s + x.comissao, 0);
-    const paga = itens.filter(x => x.comissaoPaga).reduce((s, x) => s + x.comissao, 0);
-    return { itens, pendente, paga };
+    const r = api("GET", "/api/parceira/extrato?codigo=" + encodeURIComponent(codigo));
+    return r.itens ? r : { itens: [], pendente: 0, paga: 0 };
   },
 
-  // ---- Clientes (demonstração: dados só neste navegador) ----
+  // ---- Clientes (usuário comum): cadastro, login e conta guardados no servidor ----
   soDigitos(s) { return (s || "").replace(/\D/g, ""); },
-  async hashSenha(s) {
-    try {
-      const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cata:" + s));
-      return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
-    } catch { return btoa(unescape(encodeURIComponent("cata:" + s))); }
-  },
-  clientes() { return this.ler("clientes", []); },
-  async criarCliente({ nome, whatsapp, senha }) {
-    const lista = this.clientes();
-    const w = this.soDigitos(whatsapp);
-    if (w.length < 10) return { erro: "Informe um WhatsApp válido, com DDD." };
-    if (lista.some(c => c.whatsapp === w)) return { erro: "Já existe uma conta com esse WhatsApp." };
-    const c = { nome, whatsapp: w, senha: await this.hashSenha(senha), criadoEm: new Date().toISOString() };
-    lista.push(c);
-    this.gravar("clientes", lista);
-    this.gravar("clienteLogado", w);
-    return { cliente: c };
-  },
-  async entrarCliente(whatsapp, senha) {
-    const w = this.soDigitos(whatsapp);
-    const c = this.clientes().find(x => x.whatsapp === w);
-    if (!c || c.senha !== await this.hashSenha(senha)) return { erro: "WhatsApp ou senha incorretos." };
-    this.gravar("clienteLogado", w);
-    return { cliente: c };
-  },
-  clienteAtual() {
-    const w = this.ler("clienteLogado", null);
-    return this.clientes().find(c => c.whatsapp === w) || null;
-  },
-  sairCliente() { this.gravar("clienteLogado", null); },
-  solicitacoesDoCliente(w) { return this.solicitacoes().filter(x => this.soDigitos(x.whatsapp) === w); },
-  interessesDoCliente(w) { return this.interesses().filter(x => this.soDigitos(x.whatsapp) === w); }
+  async criarCliente({ nome, whatsapp, senha }) { return api("POST", "/api/clientes", { nome, whatsapp, senha }); },
+  async entrarCliente(whatsapp, senha) { return api("POST", "/api/clientes/entrar", { whatsapp, senha }); },
+  clienteAtual() { return api("GET", "/api/eu").cliente || null; },
+  sairCliente() { api("POST", "/api/sair"); },
+  solicitacoesDoCliente() { return api("GET", "/api/minha-conta").solicitacoes || []; },
+  interessesDoCliente() { return api("GET", "/api/minha-conta").interesses || []; }
 };
 
 const brl = v => (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

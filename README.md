@@ -1,35 +1,23 @@
-# Cata Ofertas (site + back-end)
+# Cata Ofertas
 
-Node + Express + PostgreSQL. O site fica na pasta `public/` e o servidor em `server/`.
+Site + back-end (Node.js 18+, sem instalar bibliotecas). Os dados ficam em `data/db.json`: clientes (usuário comum), parceiras, pedidos de venda, interesses e o admin.
 
-## O que o back-end faz
-- Cadastro e login de clientes (senha criptografada, sessão por token).
-- Admin com login de verdade (usuário `victor`).
-- Quem quer vender envia o anúncio: ele entra como **pendente**. O admin aprova ou rejeita no painel, e só o aprovado aparece no site.
-- Interesses de compra, parceiras e comissões, tudo salvo no banco.
+## Rodar no computador
+`node server.js` e abra http://localhost:3000 (o Live Server não serve: o site precisa do servidor).
 
-## Como colocar no ar (GitHub + Render)
+## Páginas
+`index.html` (início e produtos) · `vender.html` · `parcerias.html` · `login.html` (cadastro/login do cliente e acompanhamento dos pedidos) · `parceira.html` (cadastro da parceira, link e extrato) · `admin.html` (pedidos, andamento, valor final e comissões).
 
-### 1. GitHub
-1. Crie um repositório novo no GitHub.
-2. Suba o conteúdo desta pasta (package.json, render.yaml, server/, public/). Não suba `node_modules` nem `.env`.
+## Admin
+Usuário `victor`, senha `admin123` (a tela pede só a senha). **Troque antes de divulgar** com as variáveis `ADMIN_PASSWORD` (e `ADMIN_USER`) na hospedagem.
 
-### 2. Render
-1. Entre em render.com e clique em **New > Blueprint**.
-2. Conecte o repositório. O Render lê o `render.yaml` e cria o site e o banco PostgreSQL sozinho.
-3. Quando ele pedir, preencha **ADMIN_SENHA** com a senha do admin (mínimo 8 caracteres).
-4. Clique em Apply e espere o deploy terminar. O link do site aparece no topo do serviço.
+## O que editar
+- `config.js`: WhatsApp (com 55 + DDD), comissão e validade da indicação. O servidor usa a mesma comissão.
+- `produtos.js`: produtos à venda. Fotos em `images/ofertas/`.
+- `data.js`: slides, categorias e etapas de andamento.
 
-### 3. Primeiro acesso
-- Abra `SEU-LINK/admin.html`, usuário `victor` e a senha que você escolheu.
-- Na primeira vez que o servidor sobe, os 10 produtos de exemplo são carregados já aprovados.
+## Como os pedidos chegam
+Quem compra ou vende continua caindo no WhatsApp, e o pedido também é salvo no servidor (protocolo V0001/I0001) para aparecer no admin e na conta do cliente. Sem o servidor no ar, o WhatsApp funciona igual, mas nada é salvo.
 
-## Se preferir criar na mão (sem Blueprint)
-1. Crie um **PostgreSQL** no Render e copie a *Internal Database URL*.
-2. Crie um **Web Service** ligado ao repositório: build `npm install`, start `npm start`.
-3. Em Environment, defina `DATABASE_URL`, `JWT_SECRET` (frase longa), `ADMIN_USUARIO` e `ADMIN_SENHA`.
-
-## Atenção
-- No plano gratuito do Render o site "dorme" depois de um tempo parado e o primeiro acesso demora. O banco gratuito também tem prazo de validade; para uso real, passe para um plano pago.
-- Troque o número do WhatsApp em `public/data.js` se precisar.
-- Para rodar no seu computador: copie `.env.example` para `.env`, preencha, e use `npm install` e `npm start` (precisa de um PostgreSQL local).
+## Publicar / atualizar
+Hospedagem que rode Node (Render, Railway, VPS), comando de início `node server.js`, com variáveis `ADMIN_PASSWORD` e `TRUST_PROXY=1`, e **disco persistente na pasta `data/`** (faça backup dela). GitHub Pages/Netlify (site estático) não rodam o servidor. Para atualizar: troque os arquivos no GitHub; os dados não ficam no repositório (`data/` está no `.gitignore`).

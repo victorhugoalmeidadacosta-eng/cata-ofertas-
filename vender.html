@@ -19,7 +19,7 @@
         <a class="extra" href="index.html#como">Como funciona</a>
         <a class="extra" href="index.html#catalogo">Produtos</a>
         <a class="extra" href="parcerias.html">Parcerias</a>
-        <a class="btn sec pequeno" id="linkEntrar" href="login.html">👤 Entrar</a>
+        <a class="extra" href="login.html">Entrar</a>
         <a class="btn" href="vender.html">Quero vender</a>
       </nav>
     </div>
@@ -50,31 +50,31 @@
         <div class="caixa">
           <h3>Dados do produto</h3>
           <form id="formVender" class="form-grid">
-            <label class="campo">Produto que quer vender <input name="produto" placeholder="Ex.: Bicicleta aro 29" required></label>
+            <label class="campo">Produto que quer vender <input name="produto" placeholder="Ex.: Bicicleta aro 29" maxlength="120" required></label>
             <div class="linha2">
               <label class="campo">Categoria <select name="categoria" required></select></label>
               <label class="campo">Estado <select name="estado" required></select></label>
             </div>
             <div class="linha2">
               <label class="campo">Preço desejado (opcional) <input name="preco" placeholder="Ex.: 1.200,00" inputmode="decimal"></label>
-              <label class="campo">Cidade <input name="cidade" required></label>
+              <label class="campo">Cidade <input name="cidade" maxlength="80" required></label>
             </div>
-            <label class="campo">Descrição (opcional) <textarea name="descricao" placeholder="Conte sobre o produto: tempo de uso, marca, defeitos, o que acompanha..."></textarea></label>
+            <label class="campo">Descrição (opcional) <textarea name="descricao" maxlength="1500" placeholder="Conte sobre o produto: tempo de uso, marca, defeitos, o que acompanha..."></textarea></label>
             <div class="linha2">
               <label class="campo">Seu nome <input name="nome" required autocomplete="name"></label>
               <label class="campo">Seu WhatsApp <input name="whatsapp" placeholder="(11) 99999-9999" inputmode="tel" required></label>
             </div>
             <label class="campo">Código da parceira (opcional) <input name="parceira" placeholder="Ex.: MARIA123"></label>
+            <p class="nota-pequena">📷 Ao abrir o WhatsApp, envie também as fotos do produto na conversa. Quanto mais ângulos, melhor.</p>
             <div class="msg-erro" id="erroVender"></div>
-            <button class="btn" type="submit">Enviar para a Cata Ofertas</button>
+            <button class="btn" type="submit">Continuar no WhatsApp</button>
           </form>
 
           <div id="sucesso" class="sucesso oculto">
-            <h3>Recebemos seu pedido! 🎉</h3>
-            <p style="color:var(--muted);margin:6px 0 14px">Protocolo <strong id="protocolo" style="color:var(--text)"></strong>. Abrimos o WhatsApp para você enviar os dados direto para nossa equipe. Se ele não abriu, use o botão abaixo.</p>
+            <h3>Quase lá! 🎉</h3>
+            <p class="nota-pequena">Toque no botão para enviar os dados do seu produto para a nossa equipe. Depois, <b>mande as fotos</b> na mesma conversa.</p>
             <div class="acoes" style="justify-content:center">
-              <a class="btn verde" id="btnWhats" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a>
-              <a class="btn sec" href="login.html">Acompanhar na minha conta</a>
+              <a class="btn verde" id="btnWhats" href="#" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
             </div>
           </div>
         </div>
@@ -89,7 +89,7 @@
         <details><summary>Preciso tirar fotos ou escrever o anúncio?</summary><p>Não. A fotografia do produto e a criação do anúncio ficam por conta da Cata Ofertas.</p></details>
         <details><summary>Quem conversa com os compradores?</summary><p>Nós. A divulgação e a negociação com possíveis compradores são feitas pela nossa equipe.</p></details>
         <details><summary>Quanto custa para vender?</summary><p>As condições são combinadas com você pelo WhatsApp, depois que recebermos os dados do seu produto.</p></details>
-        <details><summary>Posso acompanhar o andamento?</summary><p>Sim. Crie uma conta (ou entre) e acompanhe cada etapa: recebido, fotografando, anunciado, negociando e vendido.</p></details>
+        <details><summary>Posso acompanhar o andamento?</summary><p>Sim. Mantemos você informado pelo WhatsApp a cada etapa: recebido, fotografando, anunciado, negociando e vendido.</p></details>
       </div>
     </div>
   </section>
@@ -101,9 +101,6 @@
         <a href="vender.html">Quero vender</a>
         <a href="index.html#catalogo">Produtos</a>
         <a href="parcerias.html">Parcerias</a>
-        <a href="login.html">Login do cliente</a>
-        <a href="parceira.html">Área da parceira</a>
-        <a href="admin.html">Login admin</a>
         <a class="link-whats" href="#" target="_blank" rel="noopener">WhatsApp</a>
       </div>
       <small>© <span id="ano"></span> Cata Ofertas. Todos os direitos reservados.</small>
@@ -111,8 +108,9 @@
   </footer>
   <a class="whats-flutuante link-whats" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">💬 <span>Fale conosco</span></a>
 
+  <script src="config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
   <script src="vender.js"></script>
 </body>
 </html>
