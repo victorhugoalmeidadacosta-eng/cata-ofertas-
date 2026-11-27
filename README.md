@@ -1,38 +1,44 @@
-# Cata Ofertas — site + backend
+# Cata Ofertas — site + back-end
 
-Site de vendas por encomenda: o cliente cadastra o produto **com fotos**, e a equipe (admin) acompanha a situação de cada pedido, conversa com o cliente, anuncia no site e controla comissões das parceiras.
+Site de vendas por encomenda: o cliente cadastra o produto **com fotos**; a equipe (admin) autoriza cada pedido, acompanha o andamento, conversa com o cliente, anuncia no site e controla as comissões das parceiras.
 
-## Como rodar (Windows)
-1. Instale o **Node.js 22.13 ou mais novo** (versão LTS): https://nodejs.org
-2. Dê dois cliques em **`iniciar.bat`** (ou, no terminal do VS Code: `npm start`).
-3. Abra **http://localhost:3000**.
+## Rodar no computador
+1. Instale o **Node.js 22.13 ou mais novo** (https://nodejs.org).
+2. Na pasta do projeto: `npm start` (no Windows, também dá para clicar em `iniciar.bat`).
+3. Abra http://localhost:3000 (site) e http://localhost:3000/admin.html (painel).
 
-> O Live Server do VS Code **não funciona** aqui: o site precisa do servidor Node (banco de dados, login e fotos).
+O Live Server não serve: o site precisa do servidor Node (banco, login e fotos).
 
-**Admin:** usuário `victor`, senha `admin123` (padrão na primeira execução). Painel: http://localhost:3000/admin.html. Para trocar: `npm run senha-admin` (ou defina `ADMIN_SENHA` antes da 1ª execução). **Troque antes de divulgar.**
+## Administradores
+- Primeiro acesso: usuário **victor**, senha **admin123** (ou a senha definida em `ADMIN_SENHA`). **Troque antes de divulgar.**
+- Painel → aba **Administradores**: adicionar novos admins (usuário + senha de 8+ caracteres), remover admins e **trocar a própria senha**. Um admin não consegue remover a si mesmo.
+- Esqueceu a senha? `npm run senha-admin` (ou `node server/senha-admin.js usuario "NovaSenha"`), rodando no servidor.
 
-## O que cada um faz
-- **Cliente:** cria conta → *Quero vender* → preenche os dados e anexa até 8 fotos → acompanha o andamento (recebido → fotografando → anunciado → negociando → vendido) e lê as mensagens da equipe em *Minha conta*; pode enviar mais fotos depois.
-- **Admin:** **autoriza ou recusa cada pedido** (venda ou interesse de compra) antes dele andar; depois vê todos os pedidos com as fotos, muda o andamento, escreve mensagem ao cliente, adiciona fotos próprias, chama no WhatsApp, anuncia o produto em *Ofertas anunciadas* e marca comissões pagas.
+## Como funciona
+- **Cliente:** cria conta → *Quero vender* (dados + até 8 fotos) ou *Tenho interesse* num produto → acompanha tudo em *Minha conta* e lê as mensagens da equipe.
+- **Autorização:** todo pedido chega como **⏳ aguardando autorização** (contador no painel e no título da aba). Enquanto pendente, o andamento fica travado, não dá para anunciar e a comissão não conta. **Autorizar** libera o pedido; **Recusar** cancela. Interesse autorizado deixa o produto *reservado*; ao marcar *vendido*, o produto sai como vendido; recusado ou cancelado, volta a ficar disponível.
+- **Admin:** vê pedidos e fotos, muda o andamento, escreve ao cliente, chama no WhatsApp, anuncia produtos, edita valores e marca comissões pagas.
 - **Parceira:** cadastro com senha, link de indicação e painel de comissões (não vê dados dos clientes).
 
-## Configuração (`config.json`)
-`nomeLoja`, `whatsapp` (com DDI, ex. 5511999999999), `comissaoPercentual`, `diasValidadeIndicacao`, `porta`, `host`, `maxFotosPorPedido`, `cookieSeguro`.
+## Publicar no Render (passo a passo)
+1. Envie o **conteúdo** desta pasta para a **raiz** do repositório no GitHub (`package.json`, `server/`, `public/` e `render.yaml` devem aparecer na primeira tela do repositório).
+2. No Render: **New + → Blueprint**, escolha o repositório. Ele lê o `render.yaml` e cria o serviço com disco, variáveis e comando de início.
+3. Quando pedir, preencha `ADMIN_SENHA` (senha inicial do victor) e `WHATSAPP` (55 + DDD + número, só números).
+4. Espere a publicação e abra o endereço do Render. O painel fica em `/admin.html`.
+
+Sem Blueprint (manual): **New + → Web Service**, build `npm install`, start `npm start`, e as variáveis `NODE_VERSION=22`, `COOKIE_SEGURO=1`, `TRUST_PROXY=1`, `DATA_DIR=/var/data`, `ADMIN_SENHA`, `WHATSAPP`, mais um **Disk** com *Mount Path* `/var/data`.
+
+**Importante:** o banco e as fotos ficam no disco (`DATA_DIR`). Sem disco persistente tudo some a cada publicação, e disco exige plano pago (confira o preço atual no Render). GitHub Pages, Netlify e similares não rodam este servidor.
+
+## Atualizar o site
+Troque os arquivos no GitHub e faça o commit: o Render publica sozinho. Os dados não ficam no repositório (`data/` está no `.gitignore`) e não são apagados. Faça backup do disco de vez em quando.
+
+## Configuração
+`config.json`: `nomeLoja`, `whatsapp`, `comissaoPercentual`, `diasValidadeIndicacao`, `maxFotosPorPedido`.
+Variáveis de ambiente: `PORT`, `HOST`, `DATA_DIR`, `ADMIN_SENHA`, `ADMIN_USUARIO`, `WHATSAPP`, `COOKIE_SEGURO=1`, `TRUST_PROXY=1`.
 
 ## Estrutura
-- `server/` — backend (Node, sem dependências; banco SQLite embutido)
-- `public/` — páginas do site
-- `data/` — banco e fotos enviadas (**faça backup desta pasta**)
+`server/` back-end (Node, sem dependências; SQLite embutido) · `public/` páginas do site · `data/` banco e fotos (local).
 
 ## Segurança
 Senhas com scrypt, sessões em cookie HttpOnly, fotos de pedidos visíveis só ao dono e ao admin, verificação do tipo real da imagem, limite de tentativas de login e proteção contra requisições de outros sites.
-
-## Autorização do admin
-Todo pedido (quero vender / tenho interesse) chega como **⏳ aguardando autorização** (contador no painel e no título da aba). Enquanto isso o andamento fica travado, não dá para anunciar e a comissão não conta. Ao **Autorizar**, o pedido segue; ao **Recusar**, é cancelado. O cliente vê o estado na conta dele. Interesse autorizado deixa o produto **reservado**; ao marcar **vendido**, o produto sai como vendido; recusado ou cancelado, volta a ficar disponível. Pedidos que já existiam num banco antigo são marcados como autorizados.
-
-## Publicar na internet (Render, Railway, VPS)
-- Comando de início: `npm start` (Node 22.13+).
-- Variáveis: `ADMIN_SENHA` (senha forte antes da 1ª execução), `COOKIE_SEGURO=1` e `TRUST_PROXY=1` (site em HTTPS). A porta e o `host` 0.0.0.0 a hospedagem já define sozinha (`PORT`).
-- **Disco persistente na pasta `data/`** (ou defina `DATA_DIR`): ali ficam o banco e as fotos. Faça backup.
-- Atualizar o site = trocar os arquivos no GitHub; `data/` não vai para o repositório.
-- Troque o WhatsApp (`config.json`, hoje `5511999999999`) e a comissão.

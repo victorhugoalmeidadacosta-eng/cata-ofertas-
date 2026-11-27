@@ -1,23 +1,26 @@
+# Blueprint do Render: New + > Blueprint > escolha este repositório.
 services:
   - type: web
     name: cata-ofertas
     runtime: node
-    plan: free
+    plan: starter            # disco persistente exige plano pago (confira o preço atual no Render)
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /api/config
+    healthCheckPath: /api/saude
+    disk:
+      name: dados
+      mountPath: /var/data   # banco e fotos ficam aqui e sobrevivem às atualizações
+      sizeGB: 1
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: cata-ofertas-db
-          property: connectionString
-      - key: JWT_SECRET
-        generateValue: true
-      - key: ADMIN_USUARIO
-        value: victor
-      - key: ADMIN_SENHA
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: COOKIE_SEGURO
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ADMIN_SENHA     # senha inicial do admin "victor" (o Render pede o valor ao criar)
         sync: false
-
-databases:
-  - name: cata-ofertas-db
-    plan: free
+      - key: WHATSAPP        # número da loja com 55 + DDD, só números
+        sync: false
