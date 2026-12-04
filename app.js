@@ -1,17 +1,21 @@
 // ===== Página inicial: indicação, produtos, "Tenho interesse", carrossel e vídeo =====
 (async function () {
   const params = new URLSearchParams(location.search);
-  if (params.get("ref")) guardarIndicacao(params.get("ref"));
+  if (params.get("ref")) await guardarIndicacao(params.get("ref"));
 
   const faixa = document.getElementById("faixaIndicacao");
   const ind = indicacaoAtual();
   if (ind) {
-    faixa.textContent = `Você chegou por indicação do código ${ind.codigo} 💚`;
+    faixa.textContent = `Você chegou por indicação de ${ind.nome} 💚`;
     faixa.style.display = "block";
     document.getElementById("codigo").value = ind.codigo;
   }
-  const _t = document.getElementById("txtComissao"); if (_t) _t.textContent = CONFIG.comissaoPercentual + "%";
-  iniciarComum();
+  document.getElementById("txtComissao").textContent = CONFIG.comissaoPercentual + "%";
+  const cliente = await iniciarComum();
+  if (cliente) {
+    document.getElementById("nome").value = cliente.nome;
+    document.getElementById("whats").value = cliente.whatsapp;
+  }
 })();
 
 // ===== Catálogo de produtos à venda =====
@@ -128,10 +132,14 @@ detalhe.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") fecharDetalhe(); });
 
-function carregarProdutos() {
-  PRODUTOS = PRODUTOS_DADOS;
-  desenharChips();
-  desenharCatalogo();
+async function carregarProdutos() {
+  try {
+    PRODUTOS = (await api("/api/produtos")).produtos;
+    desenharChips();
+    desenharCatalogo();
+  } catch (e) {
+    grade.innerHTML = `<p class="vazio">${esc(e.message)}</p>`;
+  }
 }
 carregarProdutos();
 
@@ -158,21 +166,31 @@ document.getElementById("fechar").onclick = fechar;
 fundo.onclick = fechar;
 document.addEventListener("keydown", e => { if (e.key === "Escape") fechar(); });
 
-document.getElementById("enviarInteresse").addEventListener("click", () => {
+document.getElementById("enviarInteresse").addEventListener("click", async e => {
+  const botao = e.currentTarget;
   const erro = document.getElementById("erroInteresse");
   erro.textContent = "";
   if (!produtoAtual) return;
   const nome = document.getElementById("nome").value.trim();
   const whats = document.getElementById("whats").value.trim();
-  const obs = document.getElementById("obs").value.trim();
-  const codigo = document.getElementById("codigo").value.trim();
   if (!nome || soDigitos(whats).length < 10) { erro.textContent = "Informe seu nome e um WhatsApp válido, com DDD."; return; }
-  registrarNoServidor("/api/interesses", { nome, whatsapp: whats, produtoId: produtoAtual.id, produto: produtoAtual.nome, valor: produtoAtual.preco, obs, parceira: codigo });
-  const msg = `Olá! Tenho interesse neste produto da Cata Ofertas:\n\n• ${produtoAtual.nome} — ${brl(produtoAtual.preco)}\n\nNome: ${nome}\nWhatsApp: ${whats}` +
-    (obs ? `\nObservação: ${obs}` : "") + (codigo ? `\nCódigo da parceira: ${codigo}` : "");
-  document.getElementById("zapInteresse").href = linkWhats(CONFIG.whatsapp, msg);
-  formInteresse.classList.add("oculto");
-  okInteresse.classList.remove("oculto");
+  botao.disabled = true;
+  try {
+    const r = await api("/api/interesses", {
+      metodo: "POST",
+      corpo: { produtoId: produtoAtual.id, nome, whatsapp: whats, obs: document.getElementById("obs").value, parceira: document.getElementById("codigo").value }
+    });
+    const msg = `Olá! Tenho interesse neste produto da Cata Ofertas (protocolo ${r.protocolo}):\n\n• ${r.produto} — ${brl(r.valor)}\n\nNome: ${nome}\nWhatsApp: ${whats}` +
+      (document.getElementById("obs").value.trim() ? `\nObservação: ${document.getElementById("obs").value.trim()}` : "");
+    document.getElementById("protocoloInteresse").textContent = r.protocolo;
+    document.getElementById("zapInteresse").href = linkWhats(CONFIG.whatsapp, msg);
+    formInteresse.classList.add("oculto");
+    okInteresse.classList.remove("oculto");
+    document.getElementById("obs").value = "";
+    carregarProdutos();
+  } catch (err) {
+    erro.textContent = err.message;
+  } finally { botao.disabled = false; }
 });
 
 // ===== Carrossel =====

@@ -8,7 +8,8 @@
   <link rel="icon" href="images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -33,10 +34,12 @@
       <div id="telaEntrada">
         <div class="caixa">
           <h3>Já sou parceira</h3>
-          <div class="copiar">
-            <input id="codigoLogin" placeholder="Seu código (ex.: MARIA123)">
-            <button class="btn" id="btnEntrar">Entrar</button>
-          </div>
+          <form id="formLogin" class="form-grid">
+            <label class="campo">Seu código <input name="codigo" placeholder="Ex.: MARIA123" required autocomplete="username"></label>
+            <label class="campo">Senha <input name="senha" type="password" required autocomplete="current-password"></label>
+            <div class="msg-erro" id="erroLogin"></div>
+            <button class="btn" type="submit">Entrar</button>
+          </form>
         </div>
 
         <div class="caixa">
@@ -49,6 +52,8 @@
               <label class="campo">Cidade <input name="cidade" required></label>
             </div>
             <label class="campo">Chave Pix (para receber comissões) <input name="pix" required></label>
+            <label class="campo">Senha (mín. 6 caracteres) <input name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
+            <div class="msg-erro" id="erroCadastro"></div>
             <button class="btn" type="submit">Criar meu link</button>
           </form>
         </div>
@@ -56,6 +61,7 @@
 
       <!-- Painel -->
       <div id="telaPainel" class="oculto">
+        <div id="avisoNovo" class="sucesso oculto">Cadastro feito! Guarde seu código: ele é o seu login.</div>
         <div class="caixa">
           <h3 id="boasVindas"></h3>
           <p style="color:var(--muted);margin:6px 0 12px">Compartilhe seu link com quem quer vender ou comprar. Toda indicação feita por ele dentro de <span id="diasValidade"></span> dias conta para você.</p>
@@ -86,9 +92,9 @@
     </div>
   </section>
 
-  <script src="config.js"></script>
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
   <script src="parceira.js"></script>
 </body>
 </html>

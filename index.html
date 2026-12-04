@@ -8,7 +8,8 @@
   <link rel="icon" href="images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -23,7 +24,7 @@
         <a class="extra" href="index.html#como">Como funciona</a>
         <a class="extra" href="index.html#catalogo">Produtos</a>
         <a class="extra" href="parcerias.html">Parcerias</a>
-        <a class="extra" href="login.html">Entrar</a>
+        <a class="btn sec pequeno" id="linkEntrar" href="login.html">👤 Entrar</a>
         <a class="btn" href="vender.html">Quero vender</a>
       </nav>
     </div>
@@ -159,6 +160,9 @@
         <a href="vender.html">Quero vender</a>
         <a href="index.html#catalogo">Produtos</a>
         <a href="parcerias.html">Parcerias</a>
+        <a href="login.html">Login do cliente</a>
+        <a href="parceira.html">Área da parceira</a>
+        <a href="admin.html">Login admin</a>
         <a class="link-whats" href="#" target="_blank" rel="noopener">WhatsApp</a>
       </div>
       <small>© <span id="ano"></span> Cata Ofertas. Todos os direitos reservados.</small>
@@ -190,19 +194,18 @@
         <label class="campo">Observação (opcional) <textarea id="obs" maxlength="500" placeholder="Ex.: queria negociar o valor, ver mais fotos..."></textarea></label>
         <label class="campo">Código da parceira (opcional) <input id="codigo" placeholder="Ex.: MARIA123"></label>
         <div class="msg-erro" id="erroInteresse"></div>
-        <button class="btn verde" id="enviarInteresse">Continuar no WhatsApp</button>
+        <button class="btn verde" id="enviarInteresse">Enviar meu interesse</button>
       </div>
       <div id="interesseOk" class="sucesso oculto">
-        <h3>Quase lá! 🎉</h3>
-        <p class="nota-pequena">Falta só um passo: toque no botão para enviar a mensagem pronta para a nossa equipe no WhatsApp.</p>
-        <a class="btn verde" id="zapInteresse" href="#" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+        <h3>Interesse registrado! 🎉</h3>
+        <p class="nota-pequena">Protocolo <strong id="protocoloInteresse"></strong>. Nossa equipe vai falar com você. Se quiser adiantar, chame no WhatsApp:</p>
+        <a class="btn verde" id="zapInteresse" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a>
       </div>
     </div>
   </aside>
 
-  <script src="config.js"></script>
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="produtos.js"></script>
   <script src="api.js"></script>
   <script src="app.js"></script>
 </body>

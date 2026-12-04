@@ -8,76 +8,138 @@
   <link rel="icon" href="images/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topo">
     <div class="container">
       <a class="logo" href="index.html"><img src="images/logo.png" alt="Cata Ofertas"><span style="margin-left:10px;color:#9ca3af;font-weight:600">Admin</span></a>
-      <nav><a href="index.html">Site</a><a href="parcerias.html">Parcerias</a><a class="btn sec pequeno" href="login.html">👤 Entrar</a></nav>
+      <nav><a href="index.html">Site</a><a href="parcerias.html">Parcerias</a><a class="btn sec pequeno" id="linkEntrar" href="login.html">👤 Entrar</a></nav>
     </div>
   </header>
 
-  <section class="pagina-topo">
-    <div class="container">
+  <main id="telaLogin" class="auth-pagina admin">
+    <aside class="auth-marca">
+      <a class="auth-voltar" href="index.html">← Voltar ao site</a>
+      <div class="auth-marca-corpo">
+        <span class="auth-selo vermelho">🔐 Acesso restrito</span>
+        <h1>Painel <em>administrativo</em></h1>
+        <p>Gerencie pedidos de venda, fotos dos clientes, ofertas do site e comissões das parceiras.</p>
+        <ul class="auth-lista">
+          <li><span>📦</span><div><strong>Pedidos e fotos</strong><small>Veja a situação de cada produto</small></div></li>
+          <li><span>🛒</span><div><strong>Ofertas do site</strong><small>Anuncie, edite preços e fotos reais</small></div></li>
+          <li><span>💸</span><div><strong>Comissões</strong><small>Controle o que já foi pago às parceiras</small></div></li>
+        </ul>
+      </div>
+      <small class="auth-rodape-marca">© Cata Ofertas</small>
+    </aside>
+
+    <div class="auth-lado">
+      <div class="auth-cartao">
+        <div class="auth-cadeado" aria-hidden="true">🔐</div>
+        <h2>Entrar como administrador</h2>
+        <p class="auth-sub">Esta área é exclusiva da equipe Cata Ofertas.</p>
+        <form id="formAdmin" class="form-grid">
+          <label class="campo">Usuário
+            <span class="entrada"><i aria-hidden="true">👤</i><input id="usuario" placeholder="Seu usuário" required autocomplete="username" autofocus></span>
+          </label>
+          <label class="campo">Senha do administrador
+            <span class="entrada"><i aria-hidden="true">🔒</i><input type="password" id="senha" placeholder="Digite a senha" required autocomplete="current-password" ><button type="button" class="ver-senha" data-ver aria-label="Mostrar senha">👁</button></span></label>
+          <div class="msg-erro" id="erroAdmin"></div>
+          <button class="btn grande" type="submit">Acessar painel</button>
+        </form>
+        <p class="auth-dica">Esqueceu a senha? No computador onde o site roda, use <code>npm run senha-admin</code>.</p>
+        <div class="auth-outros"><a href="login.html"><span>👤</span> Sou cliente</a><a href="parceira.html"><span>🤝</span> Sou parceira</a></div>
+      </div>
+    </div>
+  </main>
+
+  <section class="pagina-topo oculto" id="areaAdmin">
+    <div class="container" style="max-width:1100px">
       <div class="titulo-secao"><span>Área restrita</span><h2>Painel administrativo</h2></div>
 
-      <div id="telaLogin" class="caixa" style="max-width:380px">
-        <h3>Acesso administrativo</h3>
-        <div class="copiar">
-          <input type="password" id="senha" placeholder="Senha">
-          <button class="btn" id="btnEntrar">Entrar</button>
-        </div>
-      </div>
-
       <div id="telaAdmin" class="oculto">
-        <div class="aviso">⚠️ Versão de demonstração: os dados ficam salvos só neste navegador e a senha é verificada no próprio site. Para uso real, é preciso um backend com login de verdade.</div>
-
         <div class="painel-grid">
           <div class="kpi"><span>Pedidos de venda</span><strong id="kVendas">0</strong></div>
+          <div class="kpi"><span>⏳ Aguardando autorização</span><strong id="kAguardando">0</strong></div>
+          <div class="kpi"><span>Aguardando atenção</span><strong id="kNovos">0</strong></div>
+          <div class="kpi"><span>Fotos recebidas</span><strong id="kFotos">0</strong></div>
           <div class="kpi"><span>Interesses de compra</span><strong id="kInteresses">0</strong></div>
           <div class="kpi"><span>Volume vendido</span><strong id="kVolume">R$ 0,00</strong></div>
           <div class="kpi"><span>Comissões a pagar</span><strong id="kPagar">R$ 0,00</strong></div>
           <div class="kpi"><span>Parceiras</span><strong id="kParc">0</strong></div>
         </div>
 
-        <div class="caixa">
-          <h3>Pedidos de venda (quem quer vender)</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Protocolo</th><th>Vendedor</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>Pagamento</th></tr></thead>
-              <tbody id="tbVendas"></tbody>
-            </table>
-          </div>
+        <div class="abas abas-admin">
+          <button class="aba ativa" data-aba="vendas" type="button">Pedidos de venda</button>
+          <button class="aba" data-aba="interesses" type="button">Interesses</button>
+          <button class="aba" data-aba="ofertas" type="button">Ofertas no site</button>
+          <button class="aba" data-aba="parceiras" type="button">Parceiras</button>
+          <button class="aba" data-aba="admins" type="button">Administradores</button>
+          <button class="btn sec pequeno" id="btnSairAdmin" type="button">Sair</button>
         </div>
 
-        <div class="caixa">
-          <h3>Interesses de compra (quem quer comprar)</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Protocolo</th><th>Comprador</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>Pagamento</th></tr></thead>
-              <tbody id="tbInteresses"></tbody>
-            </table>
-          </div>
+        <div class="aba-painel" id="aba-vendas">
+          <div class="chips" id="filtrosVendas"></div>
+          <div id="listaVendas"></div>
         </div>
 
-        <div class="caixa">
-          <h3>Parceiras</h3>
-          <div class="tabela-scroll">
-            <table>
-              <thead><tr><th>Código</th><th>Nome</th><th>WhatsApp</th><th>Cidade</th><th>Pix</th><th>A pagar</th></tr></thead>
-              <tbody id="tbParceiras"></tbody>
-            </table>
+        <div class="aba-painel oculto" id="aba-interesses">
+          <div class="caixa"><div class="tabela-scroll"><table>
+            <thead><tr><th>Protocolo</th><th>Comprador</th><th>Produto</th><th>Valor</th><th>Parceira</th><th>Comissão</th><th>Andamento</th><th>Pagamento</th></tr></thead>
+            <tbody id="tbInteresses"></tbody></table></div></div>
+        </div>
+
+        <div class="aba-painel oculto" id="aba-ofertas">
+          <div class="caixa">
+            <h3>Nova oferta</h3>
+            <form id="formProduto" class="form-grid">
+              <label class="campo">Nome <input name="nome" required maxlength="120"></label>
+              <div class="linha3">
+                <label class="campo">Preço (R$) <input name="preco" inputmode="decimal" required></label>
+                <label class="campo">Categoria <select name="categoria"></select></label>
+                <label class="campo">Estado <select name="estado"></select></label>
+              </div>
+              <label class="campo">Descrição <textarea name="descricao" maxlength="1500"></textarea></label>
+              <label class="campo">Foto <input type="file" name="foto" accept="image/*"></label>
+              <div class="msg-erro" id="erroProduto"></div>
+              <button class="btn" type="submit">Publicar no site</button>
+            </form>
+          </div>
+          <div id="listaProdutos"></div>
+        </div>
+
+        <div class="aba-painel oculto" id="aba-parceiras">
+          <div class="caixa"><div class="tabela-scroll"><table>
+            <thead><tr><th>Código</th><th>Nome</th><th>WhatsApp</th><th>Cidade</th><th>Pix</th><th>A pagar</th></tr></thead>
+            <tbody id="tbParceiras"></tbody></table></div></div>
+        </div>
+
+        <div class="aba-painel oculto" id="aba-admins">
+          <div class="caixa">
+            <h3>Adicionar administrador</h3>
+            <form id="formNovoAdmin" class="form-grid">
+              <label class="campo">Usuário <input name="usuario" required minlength="3" maxlength="30" autocomplete="off"></label>
+              <label class="campo">Senha (mínimo 8 caracteres) <input type="password" name="senha" required minlength="8" autocomplete="new-password"></label>
+              <div class="msg-erro" id="erroNovoAdmin"></div>
+              <button class="btn" type="submit">Adicionar</button>
+            </form>
+          </div>
+          <div class="caixa"><div class="tabela-scroll"><table>
+            <thead><tr><th>Usuário</th><th>Criado por</th><th>Criado em</th><th></th></tr></thead>
+            <tbody id="tbAdmins"></tbody></table></div>
+            <p><button class="btn sec pequeno" id="btnTrocarSenha" type="button">Trocar a minha senha</button></p>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <script src="config.js"></script>
+  <script src="/config.js"></script>
   <script src="data.js"></script>
-  <script src="store.js"></script>
+  <script src="api.js"></script>
+  <script src="auth-ui.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>
